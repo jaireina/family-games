@@ -1,11 +1,15 @@
 import { usePartySocket } from "partysocket/react";
 import { useEffect, useState } from "react";
+import { gameScreens } from "./games/screens";
+import type { GameScreenProps } from "./games/types";
+import { games } from "../shared/games/registry";
 import {
   createRoomCode,
   normalizeRoomCode,
   parseServerMessage,
   type ClientMessage,
   type Player,
+  type RoomState,
 } from "../shared/protocol";
 
 const NAME_KEY = "family-games-name";
@@ -118,7 +122,7 @@ export function App() {
 }
 
 function Room({ name, code, onLeave }: { name: string; code: string; onLeave: () => void }) {
-  const [players, setPlayers] = useState<Player[]>([]);
+  const [roomState, setRoomState] = useState<RoomState | null>(null);
   const [connected, setConnected] = useState(false);
 
   const socket = usePartySocket({
@@ -132,7 +136,7 @@ function Room({ name, code, onLeave }: { name: string; code: string; onLeave: ()
     },
     onMessage(event) {
       const message = parseServerMessage(String(event.data));
-      if (message) setPlayers(message.state.players);
+      if (message) setRoomState(message.state);
     },
   });
 
@@ -146,36 +150,163 @@ function Room({ name, code, onLeave }: { name: string; code: string; onLeave: ()
     return () => socket.removeEventListener("open", sendJoin);
   }, [socket, name]);
 
+  function send(message: ClientMessage) {
+    if (socket.readyState !== WebSocket.OPEN) return;
+    socket.send(JSON.stringify(message));
+  }
+
+  function chooseGame(gameId: string) {
+    if (roomState?.gameId === gameId) return;
+    send({ type: "choose", gameId });
+  }
+
+  const players = roomState?.players ?? [];
+  const isHost = roomState?.hostId === socket.id;
+  const hostIsHere = players.some((player) => player.id === roomState?.hostId);
+  const phaseLabel = roomState?.phase === "playing" ? "Playing" : roomState ? "Lobby" : "Room";
+  const playing = roomState?.phase === "playing" && roomState.game;
+
   return (
     <main className="shell">
-      <p className="eyebrow">Room</p>
+      <p className="eyebrow" aria-live="polite">
+        {phaseLabel}
+      </p>
       <h1 className="code" aria-label={`Room code ${code.split("").join(" ")}`}>
         {code}
       </h1>
       <p className="lede">
-        On another device on this Wi-Fi, open the Network address from the terminal and enter this
-        code.
+        {!roomState
+          ? "Connecting to the room."
+          : playing
+            ? "Everyone in this room is on this round. Scores update together."
+            : "On another device on this Wi-Fi, open the Network address from the terminal and enter this code. The host starts when everyone is here."}
       </p>
-      <section className="card" aria-live="polite">
-        <h2>Here now</h2>
-        {players.length === 0 ? (
-          <p className="quiet">{connected ? "Joining…" : "Connecting…"}</p>
-        ) : (
-          <ul className="players">
-            {players.map((player) => (
-              <li key={player.id}>
-                <span>{player.name}</span>
-                {player.id === socket.id ? <span className="you">You</span> : null}
-              </li>
-            ))}
-          </ul>
-        )}
-        {players.length === 1 ? <p className="quiet">Waiting for someone to join.</p> : null}
-        {!connected && players.length > 0 ? <p className="quiet">Reconnecting…</p> : null}
-      </section>
+      {playing && roomState.game ? (
+        <GamePanel
+          gameId={roomState.game.id}
+          view={roomState.game.state}
+          playerId={socket.id}
+          hostId={roomState.hostId}
+          hostHere={hostIsHere}
+          sendMove={(move) => send({ type: "move", move })}
+          onAgain={isHost && connected ? () => send({ type: "again" }) : undefined}
+          onLobby={isHost && connected ? () => send({ type: "lobby" }) : undefined}
+        />
+      ) : (
+        <section className="card" aria-live="polite">
+          <h2>Here now</h2>
+          {players.length === 0 ? (
+            <p className="quiet">{connected ? "Joining…" : "Connecting…"}</p>
+          ) : (
+            <PlayerList players={players} hostId={roomState?.hostId ?? ""} selfId={socket.id} />
+          )}
+          {roomState?.phase === "lobby" && players.length === 1 && isHost ? (
+            <p className="quiet">Waiting for someone to join.</p>
+          ) : null}
+          {roomState?.phase === "lobby" ? (
+            <GameChoices
+              selectedId={roomState.gameId}
+              isHost={isHost}
+              connected={connected}
+              onChoose={chooseGame}
+            />
+          ) : null}
+          {roomState?.phase === "lobby" && isHost ? (
+            <button type="button" onClick={() => send({ type: "start" })} disabled={!connected}>
+              Start
+            </button>
+          ) : null}
+          {roomState?.phase === "lobby" && !isHost ? (
+            <p className="quiet">{hostIsHere ? "Waiting for the host to start." : "The host has left."}</p>
+          ) : null}
+          {roomState?.phase === "playing" && !roomState.game ? (
+            <p className="quiet">This round is missing.</p>
+          ) : null}
+        </section>
+      )}
+      {playing ? (
+        <section className="card">
+          <h2>Here now</h2>
+          <PlayerList players={players} hostId={roomState.hostId} selfId={socket.id} />
+        </section>
+      ) : null}
+      {!connected && players.length > 0 ? <p className="quiet">Reconnecting…</p> : null}
       <button type="button" className="secondary" onClick={onLeave}>
         Leave room
       </button>
     </main>
   );
+}
+
+function PlayerList({ players, hostId, selfId }: { players: Player[]; hostId: string; selfId: string }) {
+  return (
+    <ul className="players">
+      {players.map((player) => (
+        <li key={player.id}>
+          <span className="who">{player.name}</span>
+          <span className="marks">
+            {player.id === hostId ? <span className="you">Host</span> : null}
+            {player.id === selfId ? <span className="you">You</span> : null}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function GameChoices({
+  selectedId,
+  isHost,
+  connected,
+  onChoose,
+}: {
+  selectedId: string;
+  isHost: boolean;
+  connected: boolean;
+  onChoose: (gameId: string) => void;
+}) {
+  return (
+    <>
+      <h2>Game</h2>
+      <ul className="choices">
+        {games.map((game) => {
+          const selected = game.id === selectedId;
+          if (isHost) {
+            return (
+              <li key={game.id}>
+                <button
+                  type="button"
+                  className="choice"
+                  aria-pressed={selected}
+                  disabled={!connected}
+                  onClick={() => onChoose(game.id)}
+                >
+                  <span>{game.name}</span>
+                  {selected ? <span className="you">Chosen</span> : null}
+                </button>
+              </li>
+            );
+          }
+          return (
+            <li key={game.id} className="choice" aria-current={selected ? "true" : undefined}>
+              <span>{game.name}</span>
+              {selected ? <span className="you">Chosen</span> : null}
+            </li>
+          );
+        })}
+      </ul>
+    </>
+  );
+}
+
+function GamePanel({ gameId, ...props }: GameScreenProps & { gameId: string }) {
+  const Screen = gameScreens[gameId];
+  if (!Screen) {
+    return (
+      <section className="card">
+        <p className="quiet">This game is not on this screen.</p>
+      </section>
+    );
+  }
+  return <Screen {...props} />;
 }

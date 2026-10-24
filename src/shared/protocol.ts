@@ -3,14 +3,43 @@ export type Player = {
   name: string;
 };
 
-export type RoomState = {
-  players: Player[];
+export type RoomPhase = "lobby" | "playing";
+
+export type RoomGame = {
+  id: string;
+  state: unknown;
 };
 
-export type ClientMessage = {
-  type: "join";
-  name: string;
+export type RoomState = {
+  players: Player[];
+  hostId: string;
+  phase: RoomPhase;
+  gameId: string;
+  game: RoomGame | null;
 };
+
+export type ClientMessage =
+  | {
+      type: "join";
+      name: string;
+    }
+  | {
+      type: "choose";
+      gameId: string;
+    }
+  | {
+      type: "start";
+    }
+  | {
+      type: "again";
+    }
+  | {
+      type: "lobby";
+    }
+  | {
+      type: "move";
+      move: unknown;
+    };
 
 export type ServerMessage = {
   type: "state";
@@ -18,6 +47,7 @@ export type ServerMessage = {
 };
 
 const NAME_LIMIT = 24;
+const GAME_ID_LIMIT = 40;
 const ROOM_CODE_LENGTH = 4;
 const ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
@@ -36,6 +66,12 @@ export function normalizeRoomCode(input: string): string {
     .join("");
 }
 
+function parseGameId(value: unknown): string | null {
+  if (typeof value !== "string" || !value || value.length > GAME_ID_LIMIT) return null;
+  if (!/^[a-z0-9-]+$/.test(value)) return null;
+  return value;
+}
+
 export function parseClientMessage(raw: string): ClientMessage | null {
   let value: unknown;
   try {
@@ -44,11 +80,36 @@ export function parseClientMessage(raw: string): ClientMessage | null {
     return null;
   }
   if (!value || typeof value !== "object") return null;
-  const message = value as { type?: unknown; name?: unknown };
+  const message = value as { type?: unknown; name?: unknown; gameId?: unknown; move?: unknown };
+
+  if (message.type === "start") return { type: "start" };
+  if (message.type === "again") return { type: "again" };
+  if (message.type === "lobby") return { type: "lobby" };
+
+  if (message.type === "choose") {
+    const gameId = parseGameId(message.gameId);
+    if (!gameId) return null;
+    return { type: "choose", gameId };
+  }
+
+  if (message.type === "move") {
+    if (!("move" in message)) return null;
+    return { type: "move", move: message.move };
+  }
+
   if (message.type !== "join" || typeof message.name !== "string") return null;
   const name = message.name.trim().slice(0, NAME_LIMIT);
   if (!name) return null;
   return { type: "join", name };
+}
+
+function parseRoomGame(value: unknown): RoomGame | null | undefined {
+  if (value === null) return null;
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  if (!("state" in value)) return undefined;
+  const id = parseGameId((value as { id?: unknown }).id);
+  if (!id) return undefined;
+  return { id, state: (value as { state: unknown }).state };
 }
 
 export function parseServerMessage(raw: string): ServerMessage | null {
@@ -63,8 +124,20 @@ export function parseServerMessage(raw: string): ServerMessage | null {
   if (message.type !== "state" || !message.state || typeof message.state !== "object") {
     return null;
   }
-  const state = message.state as { players?: unknown };
+  const state = message.state as {
+    players?: unknown;
+    hostId?: unknown;
+    phase?: unknown;
+    gameId?: unknown;
+    game?: unknown;
+  };
   if (!Array.isArray(state.players)) return null;
+  if (typeof state.hostId !== "string" || !state.hostId) return null;
+  if (state.phase !== "lobby" && state.phase !== "playing") return null;
+  const gameId = parseGameId(state.gameId);
+  if (!gameId) return null;
+  const game = parseRoomGame(state.game);
+  if (game === undefined) return null;
   const players: Player[] = [];
   for (const player of state.players) {
     if (!player || typeof player !== "object") return null;
@@ -72,5 +145,8 @@ export function parseServerMessage(raw: string): ServerMessage | null {
     if (typeof record.id !== "string" || typeof record.name !== "string") return null;
     players.push({ id: record.id, name: record.name });
   }
-  return { type: "state", state: { players } };
+  return {
+    type: "state",
+    state: { players, hostId: state.hostId, phase: state.phase, gameId, game },
+  };
 }

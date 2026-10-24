@@ -7,6 +7,7 @@
   --line: #e3d5c3;
   --accent: #1f6b4a;
   --accent-ink: #f6fbf7;
+  --clay: #8d3f2b;
   --shadow: 0 1px 0 rgb(36 28 20 / 6%);
   font-family: "Avenir Next", "Segoe UI", sans-serif;
   background: var(--paper);
@@ -157,6 +158,14 @@ button.secondary {
   border-radius: 0.7rem;
 }
 
+.marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  align-items: center;
+  justify-content: flex-end;
+}
+
 .you {
   color: var(--accent);
   font-size: 0.78rem;
@@ -168,4 +177,160 @@ button.secondary {
 .quiet {
   margin: 0;
   color: var(--muted);
+}
+
+.choices {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.choice {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  width: 100%;
+  min-height: 2.8rem;
+  padding: 0.45rem 0.7rem;
+  text-align: left;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid transparent;
+  border-radius: 0.7rem;
+  font-weight: 600;
+}
+
+button.choice {
+  cursor: pointer;
+}
+
+.choice[aria-pressed="true"],
+.choice[aria-current="true"] {
+  border-color: var(--accent);
+}
+
+.progress {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+  text-align: center;
+}
+
+.problem {
+  margin: 0.15rem 0 0;
+  font-family: Palatino, "Iowan Old Style", "Palatino Linotype", serif;
+  font-size: 3.5rem;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  text-align: center;
+}
+
+.result {
+  margin: 0.35rem 0 0;
+  font-weight: 700;
+  text-align: center;
+}
+
+.result.good {
+  color: var(--accent);
+}
+
+.result.bad {
+  color: var(--clay);
+}
+
+.clock {
+  margin: 0.35rem 0 0;
+  color: var(--accent);
+  font-size: 1.35rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  text-align: center;
+}
+
+.clock[data-low="true"] {
+  color: var(--clay);
+}
+
+.keypad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.45rem;
+}
+
+.entry {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 3rem;
+  padding: 0.4rem 0.9rem;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  font-size: 1.7rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+button.key {
+  min-height: 3.4rem;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  font-size: 1.25rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  touch-action: manipulation;
+  user-select: none;
+}
+
+button.key.submit {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: transparent;
+}
+
+.who {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.given {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.right,
+.miss,
+.wait {
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.right {
+  color: var(--accent);
+}
+
+.miss {
+  color: var(--clay);
+}
+
+.wait {
+  color: var(--muted);
+}
+
+.tally {
+  min-width: 1.25rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  text-align: right;
 }

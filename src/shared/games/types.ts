@@ -1,0 +1,16 @@
+import type { Player } from "../protocol";
+
+export type GameModule<State, Move> = {
+  id: string;
+  name: string;
+  create(players: Player[]): State;
+  parseMove(value: unknown): Move | null;
+  apply(state: State, playerId: string, hostId: string, move: Move): State;
+  view(state: State, playerId: string): unknown;
+  /** True when the round is over and the host may play again or return to the lobby. */
+  finished?(state: State): boolean;
+  /** Epoch milliseconds for the next server alarm, or null when the game is not waiting. */
+  alarm?(state: State): number | null;
+  /** Called when that alarm fires. `now` is the server clock. */
+  tick?(state: State, now: number): State;
+};

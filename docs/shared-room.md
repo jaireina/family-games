@@ -14,16 +14,30 @@ The code uses the alphabet in [protocol.md](protocol.md). Letters and digits tha
 
 ## Who is here
 
-The list is whatever the server last sent. The row that matches this browser's socket is marked **You**.
+The list is whatever the server last sent. The row that matches this browser's socket is marked **You**. The row that matches `hostId` is marked **Host**. The first person in an empty room is the host. Creating a room is that first join.
 
-- One connected person sees "Waiting for someone to join."
-- Before the first list arrives, the page says "Connecting…" or "Joining…".
+- The host, when they are the only person in the lobby, sees "Waiting for someone to join."
+- Before the first state arrives, the page says "Connecting…" or "Joining…".
 - If the socket drops and the client is trying again, the page says "Reconnecting…".
+
+## Game
+
+Under the names, the lobby lists the games from the registry. The first game is selected as soon as the room exists, before anyone presses it. The host can choose a row. That sends `choose`, and the other screens mark the same row. A person who is not the host sees the list and does not get buttons.
+
+With one registered game, the list has one row: Multiplication.
+
+## Start
+
+The host sees **Start** in the lobby. Choosing it sends `start`. The server starts the selected game and every open screen switches together: the label becomes **Playing**, **Start** is gone, and the round replaces the lobby controls.
+
+Someone who is not the host sees "Waiting for the host to start." Their screen switches when the host starts. A third person who joins after that opens on **Playing**. They see the round, and they are not given a score for it. The round itself is described in [games.md](games.md).
+
+If the host leaves while other people are still in the lobby, those people see "The host has left." Start stays with the host connection that left. A host-only move during a round stays with that same connection. Multiplication does not use one while the problems are on screen: the 10-second clock moves the round on. When the round is over, **Play again** and **Back to lobby** belong to the host. Everyone else waits.
 
 ## Leave
 
 **Leave room** clears `?room` from the address and closes the socket. The server then removes that name and tells everyone who is left.
 
-Closing the tab or the browser does the same removal. The name is not stored on the server after the socket is gone. Opening the room again sends a new join and the name comes back as a new connection.
+Closing the tab or the browser does the same removal from **Here now**. A score earned in a round that is still going stays on that round until the room is empty. Opening the room again sends a new join and the name comes back as a new connection.
 
 The name for this tab is kept in `sessionStorage` under `family-games-name`, so a refresh on the same tab still has it. Another tab has its own name.

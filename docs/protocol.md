@@ -14,27 +14,38 @@ A join name is trimmed. Empty names are rejected. Names longer than 24 character
 
 ## Client to server
 
-One message today:
+Six actions:
 
 ```ts
 { "type": "join", "name": "Ada" }
+{ "type": "choose", "gameId": "multiplication" }
+{ "type": "start" }
+{ "type": "again" }
+{ "type": "lobby" }
+{ "type": "move", "move": { "type": "answer", "value": 42 } }
 ```
 
-`parseClientMessage()` returns that object, or `null` when the text is not JSON or not a join with a usable name. The server ignores `null`.
+`parseClientMessage()` returns one of those objects, or `null` when the text is not JSON or not one of those actions. A join needs a usable name. A choose needs a `gameId` of 1 to 40 characters from `a-z`, `0-9`, and `-`. A move needs a `move` field; the value itself can be anything, and the selected game decides whether it is a real move. The server ignores `null`.
 
 ## Server to client
 
-One message today:
+One message:
 
 ```ts
 {
   "type": "state",
   "state": {
-    "players": [{ "id": "<socket id>", "name": "Ada" }]
+    "players": [{ "id": "<socket id>", "name": "Ada" }],
+    "hostId": "<socket id>",
+    "phase": "lobby",
+    "gameId": "multiplication",
+    "game": null
   }
 }
 ```
 
-`parseServerMessage()` returns that object, or `null` when `players` is missing or any entry lacks a string `id` and `name`. The client ignores `null`.
+`phase` is `"lobby"` or `"playing"`. `hostId` is the connection id of the host. `gameId` is the game selected in the lobby. `game` is `null` until the host starts. After that it is `{ "id", "state" }`, and `state` is that player's view of the round rather than a second message type.
 
-`id` is the PartySocket connection id. The browser uses it to decide which row is **You**.
+`parseServerMessage()` returns that object, or `null` when `players` is missing, any entry lacks a string `id` and `name`, `hostId` is missing, `phase` is neither lobby nor playing, `gameId` is not a usable id, or `game` is neither `null` nor an object with an id and a `state` field. The client ignores `null`.
+
+`id` is the PartySocket connection id. The browser uses it to decide which row is **You**, and compares it with `hostId` to decide who sees **Start**, the game choice, and host-only moves.

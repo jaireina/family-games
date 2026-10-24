@@ -2,7 +2,7 @@
 
 Small games for people in the same room, played from their own computers or phones. There is no account. Each person types a name, then shares a short room code.
 
-Right now the app is the shared room itself. Creating a room gives you a four-character code. Anyone who opens the app and enters that code shows up on every screen in the room. Closing the page removes that name.
+Creating a room gives you a four-character code and makes you the host. Anyone who opens the app and enters that code shows up on every screen in the room. The lobby lists the games. **Start**, which only the host sees, begins the selected one for everybody. The first game is multiplication: the same problems on every screen, answered from an on-screen keypad. Each problem lasts 10 seconds. The lowest total time wins. When the round is over, the host can play again or send everyone back to the lobby. Someone who joins after the round has started can watch it. Closing the page removes that name from the room.
 
 ## Run it
 
@@ -19,7 +19,7 @@ Vite prints two addresses:
 - **Local** is for this computer, usually `http://localhost:5173/`.
 - **Network** is for other devices on the same Wi-Fi, something like `http://192.168.x.x:5173/`.
 
-On this computer, open the local address, enter a name, and choose **Create a room**. On the other device, open the network address, enter a name, type the code, and choose **Join**. Both screens should list both names.
+On this computer, open the local address, enter a name, and choose **Create a room**. On the other device, open the network address, enter a name, type the code, and choose **Join**. Both screens should list both names, with Multiplication chosen. **Start** on the first screen switches both into the round. After the problems, both screens show the same times.
 
 The dev server listens on the local network so phones on your Wi-Fi can connect. It does not publish a public link. macOS may ask to allow incoming connections the first time.
 
