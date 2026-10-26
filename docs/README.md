@@ -2,7 +2,7 @@
 
 This folder is the reference for the modules and features in the app. When a feature changes, update the matching page here in the same change.
 
-How to run the app is in the [README](../README.md).
+How to run the app is in the [README](../README.md). The build order is in [roadmap.md](roadmap.md).
 
 ## Pieces
 

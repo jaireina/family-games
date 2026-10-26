@@ -23,4 +23,4 @@ On this computer, open the local address, enter a name, and choose **Create a ro
 
 The dev server listens on the local network so phones on your Wi-Fi can connect. It does not publish a public link. macOS may ask to allow incoming connections the first time.
 
-How the room, the messages, and the server fit together is in [docs/README.md](docs/README.md).
+How the room, the messages, and the server fit together is in [docs/README.md](docs/README.md). The phased plan is in [docs/roadmap.md](docs/roadmap.md).
