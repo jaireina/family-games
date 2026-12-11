@@ -1,5 +1,6 @@
 import { usePartySocket } from "partysocket/react";
 import { useEffect, useState } from "react";
+import { Bench } from "./bench";
 import { gameScreens } from "./games/screens";
 import type { GameScreenProps } from "./games/types";
 import { games } from "../shared/games/registry";
@@ -20,10 +21,23 @@ function readRoomFromUrl(): string | null {
   return code.length === 4 ? code : null;
 }
 
+function readTryFromUrl(): boolean {
+  return new URLSearchParams(window.location.search).get("try") === "1";
+}
+
 function rememberRoom(code: string | null) {
   const url = new URL(window.location.href);
   if (code) url.searchParams.set("room", code);
   else url.searchParams.delete("room");
+  url.searchParams.delete("try");
+  window.history.pushState({}, "", url);
+}
+
+function rememberTry(on: boolean) {
+  const url = new URL(window.location.href);
+  url.searchParams.delete("room");
+  if (on) url.searchParams.set("try", "1");
+  else url.searchParams.delete("try");
   window.history.pushState({}, "", url);
 }
 
@@ -31,16 +45,21 @@ export function App() {
   const [name, setName] = useState(() => sessionStorage.getItem(NAME_KEY) ?? "");
   const [codeDraft, setCodeDraft] = useState(() => readRoomFromUrl() ?? "");
   const [room, setRoom] = useState<string | null>(null);
+  const [trying, setTrying] = useState(() => !readRoomFromUrl() && readTryFromUrl());
 
   useEffect(() => {
-    const onPopState = () => setRoom(readRoomFromUrl());
+    const onPopState = () => {
+      const nextRoom = readRoomFromUrl();
+      setRoom(nextRoom);
+      setTrying(!nextRoom && readTryFromUrl());
+    };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
   useEffect(() => {
-    document.title = room ? `${room} · Family games` : "Family games";
-  }, [room]);
+    document.title = room ? `${room} · Family games` : trying ? "Try · Family games" : "Family games";
+  }, [room, trying]);
 
   function enterRoom(code: string) {
     const trimmed = name.trim();
@@ -49,15 +68,31 @@ export function App() {
     setName(trimmed);
     rememberRoom(code);
     setRoom(code);
+    setTrying(false);
   }
 
   function leaveRoom() {
     rememberRoom(null);
     setRoom(null);
+    setTrying(false);
+  }
+
+  function enterTry() {
+    rememberTry(true);
+    setTrying(true);
+  }
+
+  function leaveTry() {
+    rememberTry(false);
+    setTrying(false);
   }
 
   if (room) {
     return <Room name={name.trim()} code={room} onLeave={leaveRoom} />;
+  }
+
+  if (trying) {
+    return <Bench onLeave={leaveTry} />;
   }
 
   const trimmedName = name.trim();
@@ -115,6 +150,12 @@ export function App() {
           onClick={() => enterRoom(codeDraft)}
         >
           Join
+        </button>
+        <div className="divider">
+          <span>or try</span>
+        </div>
+        <button type="button" className="secondary" onClick={enterTry}>
+          Try a game
         </button>
       </form>
     </main>

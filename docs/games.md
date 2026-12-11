@@ -24,7 +24,7 @@ type GameModule<State, Move> = {
 
 `parseMove` returns `null` when the value is not a move for that game, and the room ignores it. `apply` is the only place the rules live, including a move that only the host may take. When a move changes nothing, `apply` returns the same state and the room does not send. `view` is what that player's `game.state` contains. A game can return its whole state, or it can leave out another player's cards, hand, or role.
 
-`alarm` returns the server time for the next wake-up, or `null` when the game is not waiting. The room sets a Durable Object alarm for that time. When it fires, the room calls `tick` with the server clock. A client cannot send that wake-up.
+`alarm` returns the server time for the next wake-up, or `null` when the game is not waiting. The room sets a Durable Object alarm for that time. When it fires, the room calls `tick` with the server clock. A client cannot send that wake-up. The try bench on the home screen runs the same clock in the page, so a game can be refined without a room. That bench is described in [client.md](client.md).
 
 Until the host chooses, `gameId` is the first module in the registry, so **Start** still works.
 

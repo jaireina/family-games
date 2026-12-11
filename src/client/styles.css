@@ -34,6 +34,34 @@ input {
   padding: 2.5rem 0 3rem;
 }
 
+.shell.wide {
+  width: min(62rem, calc(100% - 2rem));
+}
+
+.bench-views {
+  display: grid;
+  gap: 1rem;
+  align-items: start;
+}
+
+@media (min-width: 860px) {
+  .bench-views.two {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.seat-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.45rem;
+}
+
+.seat-head h2 {
+  margin: 0;
+}
+
 .eyebrow {
   margin: 0 0 0.4rem;
   color: var(--accent);

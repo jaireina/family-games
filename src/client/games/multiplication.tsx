@@ -9,7 +9,16 @@ import type { GameScreenProps } from "./types";
 const ANSWER_DIGITS = String(MAX_ANSWER).length;
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"] as const;
 
-export function MultiplicationScreen({ view, sendMove, playerId, hostId, hostHere, onAgain, onLobby }: GameScreenProps) {
+export function MultiplicationScreen({
+  view,
+  sendMove,
+  playerId,
+  hostId,
+  hostHere,
+  interactive = true,
+  onAgain,
+  onLobby,
+}: GameScreenProps) {
   const state = parseMultiplicationState(view);
   if (!state) {
     return (
@@ -57,7 +66,7 @@ export function MultiplicationScreen({ view, sendMove, playerId, hostId, hostHer
         </div>
       )}
 
-      {!finished && seated && !mine ? (
+      {interactive && !finished && seated && !mine ? (
         <Keypad key={state.index} onSubmit={(value) => sendMove({ type: "answer", value, index: state.index })} />
       ) : null}
       {!seated ? <p className="quiet">You joined after this round started. You can watch.</p> : null}
@@ -74,9 +83,11 @@ export function MultiplicationScreen({ view, sendMove, playerId, hostId, hostHer
           <button type="button" onClick={onAgain} disabled={!onAgain}>
             Play again
           </button>
-          <button type="button" className="secondary" onClick={onLobby} disabled={!onLobby}>
-            Back to lobby
-          </button>
+          {onLobby ? (
+            <button type="button" className="secondary" onClick={onLobby}>
+              Back to lobby
+            </button>
+          ) : null}
         </>
       ) : null}
       {finished && playerId !== hostId ? (

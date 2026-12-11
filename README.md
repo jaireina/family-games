@@ -19,7 +19,7 @@ Vite prints two addresses:
 - **Local** is for this computer, usually `http://localhost:5173/`.
 - **Network** is for other devices on the same Wi-Fi, something like `http://192.168.x.x:5173/`.
 
-On this computer, open the local address, enter a name, and choose **Create a room**. On the other device, open the network address, enter a name, type the code, and choose **Join**. Both screens should list both names, with Multiplication chosen. **Start** on the first screen switches both into the round. After the problems, both screens show the same times.
+**Try a game** on the home screen plays any registered game here, with one or two local names and no room. To play together, open the local address, enter a name, and choose **Create a room**. On the other device, open the network address, enter a name, type the code, and choose **Join**. Both screens should list both names, with Multiplication chosen. **Start** on the first screen switches both into the round. After the problems, both screens show the same times.
 
 The dev server listens on the local network so phones on your Wi-Fi can connect. It does not publish a public link. macOS may ask to allow incoming connections the first time.
 

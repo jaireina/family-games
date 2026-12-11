@@ -10,7 +10,7 @@ todos:
     status: completed
   - id: phase-3-bench
     content: Local bench that runs any registered game in the page, with two seats and both views, and no room or socket
-    status: pending
+    status: completed
   - id: phase-4-multiply
     content: Game registry and lobby picker, then a short multiplication round with shared scores
     status: completed
