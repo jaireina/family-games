@@ -35,7 +35,262 @@ input {
 }
 
 .shell.wide {
-  width: min(62rem, calc(100% - 2rem));
+  width: min(62rem, calc(100% - 1rem));
+}
+
+.pairs-card {
+  position: relative;
+  gap: 0.7rem;
+  overflow: hidden;
+}
+
+.turn-banner {
+  display: grid;
+  align-content: center;
+  gap: 0.15rem;
+  height: 5.25rem;
+  min-height: 5.25rem;
+  padding: 0.65rem 0.9rem;
+  border-radius: 0.8rem;
+  text-align: center;
+  overflow: hidden;
+}
+
+.turn-banner strong {
+  font-size: 1.15rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.turn-banner p {
+  margin: 0;
+  min-height: 1.35em;
+  font-size: 0.92rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.turn-banner.mine {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.turn-banner.wait {
+  background: var(--paper);
+  color: var(--muted);
+  border: 1px dashed var(--line);
+}
+
+.pairs-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-rows: repeat(6, minmax(0, 1fr));
+  gap: 0.35rem;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  touch-action: manipulation;
+  user-select: none;
+}
+
+.pairs-grid.locked .pairs-cell.down {
+  background: color-mix(in srgb, var(--line) 80%, var(--paper));
+  border-color: var(--line);
+  color: color-mix(in srgb, var(--muted) 45%, transparent);
+  opacity: 0.7;
+}
+
+.pairs-cell {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border-radius: 0.55rem;
+  font-size: clamp(1.15rem, 5.5vw, 2rem);
+  line-height: 1;
+}
+
+.pairs-cell.down {
+  background: color-mix(in srgb, var(--line) 80%, var(--paper));
+  border: 1px solid var(--line);
+  color: var(--muted);
+  cursor: default;
+}
+
+.pairs-cell.down.selected {
+  background: color-mix(in srgb, var(--accent) 28%, var(--paper));
+  border: 2px solid var(--accent);
+  color: var(--accent);
+}
+
+button.pairs-cell.down {
+  min-height: 0;
+  font-weight: 700;
+  background: color-mix(in srgb, var(--accent) 28%, var(--paper));
+  border: 2px solid var(--accent);
+  color: var(--accent);
+  cursor: pointer;
+}
+
+button.pairs-cell.down:active {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.pairs-cell.up,
+.pairs-cell.matched {
+  background: #fff;
+  border: 1px solid var(--line);
+}
+
+.pairs-cell.matched {
+  background: color-mix(in srgb, var(--accent) 12%, #fff);
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
+}
+
+.celebrate {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  /* Solid rgba: color-mix backdrops often look washed out in iPad Chrome. */
+  background: rgba(36, 28, 20, 0.72);
+  border-radius: inherit;
+}
+
+.celebrate-sky {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.celebrate-flake {
+  position: absolute;
+  top: -12%;
+  font-size: clamp(1.35rem, 4.5vw, 2rem);
+  line-height: 1;
+  will-change: top, transform, opacity;
+  animation-name: celebrate-rain-burst;
+  animation-duration: 2.6s;
+  animation-timing-function: cubic-bezier(0.22, 0.61, 0.36, 1);
+  animation-fill-mode: forwards;
+}
+
+@keyframes celebrate-rain-burst {
+  0% {
+    top: -12%;
+    transform: translate3d(var(--drift, 0px), 0, 0) scale(0.55) rotate(0deg);
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  58% {
+    top: 58%;
+    transform: translate3d(var(--drift, 0px), 0, 0) scale(1) rotate(140deg);
+    opacity: 1;
+  }
+  72% {
+    top: 58%;
+    transform: translate3d(
+        calc(var(--drift, 0px) + var(--burst-x, 24px) * 0.35),
+        calc(var(--burst-y, -20px) * 0.35),
+        0
+      )
+      scale(1.55) rotate(190deg);
+    opacity: 1;
+  }
+  100% {
+    top: 58%;
+    transform: translate3d(
+        calc(var(--drift, 0px) + var(--burst-x, 24px)),
+        var(--burst-y, -20px),
+        0
+      )
+      scale(2.6) rotate(260deg);
+    opacity: 0;
+  }
+}
+
+.celebrate-panel {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 0.85rem;
+  width: min(20rem, 100%);
+  padding: 1.2rem 1.1rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  box-shadow: var(--shadow);
+  text-align: center;
+}
+
+.celebrate-rank {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+  text-align: left;
+}
+
+.celebrate-rank li {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.4rem;
+  padding: 0.35rem 0.6rem;
+  background: var(--paper);
+  border-radius: 0.65rem;
+}
+
+.celebrate-rank .place {
+  flex: 0 0 1.4rem;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  text-align: center;
+}
+
+.celebrate-rank .who {
+  flex: 1;
+}
+
+.celebrate-rank .tally {
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.celebrate-eyebrow {
+  margin: 0;
+  color: var(--accent);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.celebrate-title {
+  margin: 0;
+  font-family: Palatino, "Iowan Old Style", "Palatino Linotype", serif;
+  font-size: 1.85rem;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+}
+
+.celebrate-actions {
+  display: grid;
+  gap: 0.55rem;
 }
 
 .bench-views {
@@ -184,6 +439,12 @@ button.secondary {
   padding: 0.45rem 0.7rem;
   background: var(--paper);
   border-radius: 0.7rem;
+  border: 2px solid transparent;
+}
+
+.players li.turning {
+  background: color-mix(in srgb, var(--accent) 14%, var(--paper));
+  border-color: var(--accent);
 }
 
 .marks {

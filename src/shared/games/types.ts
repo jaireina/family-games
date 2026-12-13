@@ -13,4 +13,9 @@ export type GameModule<State, Move> = {
   alarm?(state: State): number | null;
   /** Called when that alarm fires. `now` is the server clock. */
   tick?(state: State, now: number): State;
+  /**
+   * Called when someone leaves or the present set changes. `presentIds` are
+   * seated people still connected. Skip a turn that belongs to someone who is gone.
+   */
+  leave?(state: State, presentIds: string[]): State;
 };

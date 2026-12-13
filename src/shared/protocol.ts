@@ -22,6 +22,7 @@ export type ClientMessage =
   | {
       type: "join";
       name: string;
+      clientId: string;
     }
   | {
       type: "choose";
@@ -72,6 +73,16 @@ function parseGameId(value: unknown): string | null {
   return value;
 }
 
+export function parseClientId(value: unknown): string | null {
+  return parseGameId(value);
+}
+
+export function createClientId(): string {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 export function parseClientMessage(raw: string): ClientMessage | null {
   let value: unknown;
   try {
@@ -80,7 +91,13 @@ export function parseClientMessage(raw: string): ClientMessage | null {
     return null;
   }
   if (!value || typeof value !== "object") return null;
-  const message = value as { type?: unknown; name?: unknown; gameId?: unknown; move?: unknown };
+  const message = value as {
+    type?: unknown;
+    name?: unknown;
+    clientId?: unknown;
+    gameId?: unknown;
+    move?: unknown;
+  };
 
   if (message.type === "start") return { type: "start" };
   if (message.type === "again") return { type: "again" };
@@ -99,8 +116,9 @@ export function parseClientMessage(raw: string): ClientMessage | null {
 
   if (message.type !== "join" || typeof message.name !== "string") return null;
   const name = message.name.trim().slice(0, NAME_LIMIT);
-  if (!name) return null;
-  return { type: "join", name };
+  const clientId = parseClientId(message.clientId);
+  if (!name || !clientId) return null;
+  return { type: "join", name, clientId };
 }
 
 function parseRoomGame(value: unknown): RoomGame | null | undefined {

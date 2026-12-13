@@ -22,9 +22,9 @@ todos:
     status: pending
   - id: phase-7-pairs
     content: Register pairs as a second lobby game, with turns, hidden cards, and a winner
-    status: pending
+    status: completed
   - id: after-both-games
-    content: Play again, speakable codes, duplicate-name suffix, host handoff
+    content: Duplicate-name suffix, host handoff
     status: pending
 isProject: false
 ---
@@ -43,7 +43,7 @@ flowchart LR
   p4 --> p5[Phase5_Rejoin]
   p5 --> p6[Phase6_Deploy]
   p6 --> p7[Phase7_Pairs]
-  p7 --> later[PlayAgain_and_comfort]
+  p7 --> later[DuplicateNames_and_hostHandoff]
 ```
 
 
@@ -163,9 +163,9 @@ First registered game, on the slot above. The lobby, codes, and host from Phases
 
 ## Phase 5 — Refresh keeps your seat
 
-Write `RoomState` with `this.ctx.storage` on every change. On connect, send the saved state. A new socket that joins with a name already in `players` and whose previous socket is gone takes that seat (same id, same score). Enable PartyServer hibernation so an idle room can sleep and still restore from storage.
+A device already keeps a `clientId` in `localStorage` and takes the same seat after a refresh, as long as the Durable Object is still in memory. What is still missing: write `RoomState` with `this.ctx.storage` on every change. On connect, send the saved state. Enable PartyServer hibernation so an idle room can sleep and still restore from storage.
 
-**Done when** a refresh mid-round returns the same problem, score, and players.
+**Done when** a refresh mid-round returns the same problem, score, and players even after the object has slept.
 
 ## Phase 6 — Other computers
 
@@ -205,20 +205,21 @@ The migration tag `v1` stays on later deploys. Room storage lives in the Durable
 
 Second module at [src/shared/games/pairs.ts](../src/shared/games/pairs.ts), registered beside multiplication. The lobby already lists games. The host's choice is stored on the room before `start`, and `create` runs the chosen module. No new socket message types.
 
-- Server-dealt grid of face-down cards. A flip is a move `apply` accepts only on that player's turn.
-- Two flips: a match stays face up, a miss turns both back down, then the turn passes.
-- `view` hides the identity of face-down cards.
-- When the grid is clear, the state includes a winner.
+- 6×6 board. Eighteen emoji from a pool of more than a hundred are placed twice each, so every cell is a card.
+- Opening peek shows every card for three seconds, then hides them.
+- A flip is a move `apply` accepts only on that player's turn. Two flips per turn. A match stays face up and scores a point. A miss stays visible for one second, then both cards turn face down. The turn then passes.
+- `view` hides the identity of face-down cards. Every screen sees the same reveals.
+- When every pair is found, the highest score wins. Ties are marked.
 
-**Done when** two players finish a game, and a refresh mid-game restores the board and whose turn it is.
+**Done when** two players finish a pairs round from the lobby or the try bench.
 
 ## After both games
 
 Small follow-ups on the same room. None of them block the first family session.
 
-- Host action `again` calls `create` with the same players and a fresh board.
-- Room codes use an unambiguous alphabet so they can be read aloud.
 - A duplicate name gets a numeric suffix.
 - If the host disconnects, `hostId` moves to a remaining player.
+
+Play again, back to lobby, and speakable room codes are already in the room.
 
 Accounts, match history, matchmaking, and chat wait until a game needs them.

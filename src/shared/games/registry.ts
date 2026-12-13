@@ -1,5 +1,6 @@
 import type { Player } from "../protocol";
 import { multiplication } from "./multiplication";
+import { pairs } from "./pairs";
 import type { GameModule } from "./types";
 
 export type { GameModule };
@@ -14,6 +15,7 @@ type AnyGameModule = {
   finished?(state: unknown): boolean;
   alarm?(state: unknown): number | null;
   tick?(state: unknown, now: number): unknown;
+  leave?(state: unknown, presentIds: string[]): unknown;
 };
 
 function publish<State, Move>(game: GameModule<State, Move>): AnyGameModule {
@@ -27,10 +29,11 @@ function publish<State, Move>(game: GameModule<State, Move>): AnyGameModule {
     ...(game.finished ? { finished: (state: unknown) => game.finished!(state as State) } : {}),
     ...(game.alarm ? { alarm: (state: unknown) => game.alarm!(state as State) } : {}),
     ...(game.tick ? { tick: (state: unknown, now: number) => game.tick!(state as State, now) } : {}),
+    ...(game.leave ? { leave: (state: unknown, presentIds: string[]) => game.leave!(state as State, presentIds) } : {}),
   };
 }
 
-export const games: readonly AnyGameModule[] = [publish(multiplication)];
+export const games: readonly AnyGameModule[] = [publish(multiplication), publish(pairs)];
 
 export function getGame(id: string): AnyGameModule | undefined {
   return games.find((game) => game.id === id);

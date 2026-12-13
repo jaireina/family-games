@@ -5,8 +5,10 @@ import { gameScreens } from "./games/screens";
 import type { GameScreenProps } from "./games/types";
 import { games } from "../shared/games/registry";
 import {
+  createClientId,
   createRoomCode,
   normalizeRoomCode,
+  parseClientId,
   parseServerMessage,
   type ClientMessage,
   type Player,
@@ -14,7 +16,20 @@ import {
 } from "../shared/protocol";
 
 const NAME_KEY = "family-games-name";
+const CLIENT_KEY = "family-games-client-id";
 const NAME_LIMIT = 24;
+
+function readClientId(): string {
+  try {
+    const existing = parseClientId(localStorage.getItem(CLIENT_KEY) ?? "");
+    if (existing) return existing;
+    const id = createClientId();
+    localStorage.setItem(CLIENT_KEY, id);
+    return id;
+  } catch {
+    return createClientId();
+  }
+}
 
 function readRoomFromUrl(): string | null {
   const code = normalizeRoomCode(new URLSearchParams(window.location.search).get("room") ?? "");
@@ -46,6 +61,7 @@ export function App() {
   const [codeDraft, setCodeDraft] = useState(() => readRoomFromUrl() ?? "");
   const [room, setRoom] = useState<string | null>(null);
   const [trying, setTrying] = useState(() => !readRoomFromUrl() && readTryFromUrl());
+  const [clientId] = useState(readClientId);
 
   useEffect(() => {
     const onPopState = () => {
@@ -88,7 +104,7 @@ export function App() {
   }
 
   if (room) {
-    return <Room name={name.trim()} code={room} onLeave={leaveRoom} />;
+    return <Room name={name.trim()} code={room} clientId={clientId} onLeave={leaveRoom} />;
   }
 
   if (trying) {
@@ -162,7 +178,17 @@ export function App() {
   );
 }
 
-function Room({ name, code, onLeave }: { name: string; code: string; onLeave: () => void }) {
+function Room({
+  name,
+  code,
+  clientId,
+  onLeave,
+}: {
+  name: string;
+  code: string;
+  clientId: string;
+  onLeave: () => void;
+}) {
   const [roomState, setRoomState] = useState<RoomState | null>(null);
   const [connected, setConnected] = useState(false);
 
@@ -182,14 +208,14 @@ function Room({ name, code, onLeave }: { name: string; code: string; onLeave: ()
   });
 
   useEffect(() => {
-    const join: ClientMessage = { type: "join", name };
+    const join: ClientMessage = { type: "join", name, clientId };
     const sendJoin = () => {
       if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(join));
     };
     sendJoin();
     socket.addEventListener("open", sendJoin);
     return () => socket.removeEventListener("open", sendJoin);
-  }, [socket, name]);
+  }, [socket, name, clientId]);
 
   function send(message: ClientMessage) {
     if (socket.readyState !== WebSocket.OPEN) return;
@@ -202,13 +228,13 @@ function Room({ name, code, onLeave }: { name: string; code: string; onLeave: ()
   }
 
   const players = roomState?.players ?? [];
-  const isHost = roomState?.hostId === socket.id;
+  const isHost = roomState?.hostId === clientId;
   const hostIsHere = players.some((player) => player.id === roomState?.hostId);
   const phaseLabel = roomState?.phase === "playing" ? "Playing" : roomState ? "Lobby" : "Room";
   const playing = roomState?.phase === "playing" && roomState.game;
 
   return (
-    <main className="shell">
+    <main className={playing ? "shell wide" : "shell"}>
       <p className="eyebrow" aria-live="polite">
         {phaseLabel}
       </p>
@@ -226,7 +252,7 @@ function Room({ name, code, onLeave }: { name: string; code: string; onLeave: ()
         <GamePanel
           gameId={roomState.game.id}
           view={roomState.game.state}
-          playerId={socket.id}
+          playerId={clientId}
           hostId={roomState.hostId}
           hostHere={hostIsHere}
           sendMove={(move) => send({ type: "move", move })}
@@ -239,7 +265,7 @@ function Room({ name, code, onLeave }: { name: string; code: string; onLeave: ()
           {players.length === 0 ? (
             <p className="quiet">{connected ? "Joining…" : "Connecting…"}</p>
           ) : (
-            <PlayerList players={players} hostId={roomState?.hostId ?? ""} selfId={socket.id} />
+            <PlayerList players={players} hostId={roomState?.hostId ?? ""} selfId={clientId} />
           )}
           {roomState?.phase === "lobby" && players.length === 1 && isHost ? (
             <p className="quiet">Waiting for someone to join.</p>
@@ -268,7 +294,7 @@ function Room({ name, code, onLeave }: { name: string; code: string; onLeave: ()
       {playing ? (
         <section className="card">
           <h2>Here now</h2>
-          <PlayerList players={players} hostId={roomState.hostId} selfId={socket.id} />
+          <PlayerList players={players} hostId={roomState.hostId} selfId={clientId} />
         </section>
       ) : null}
       {!connected && players.length > 0 ? <p className="quiet">Reconnecting…</p> : null}

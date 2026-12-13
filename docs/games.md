@@ -2,7 +2,7 @@
 
 A game does not open a socket. The room accepts `join`, `choose`, `start`, `again`, `lobby`, and `move`. It passes a move into the selected module, takes back the next state, and sends each player a `state` message. `again` and `lobby` are host actions after `finished` is true.
 
-The registry is [src/shared/games/registry.ts](../src/shared/games/registry.ts). The server and the browser both import it. The server calls `create`, `parseMove`, `apply`, and `view`, and `alarm` and `tick` when the module has them. The browser maps the same `id` to a React screen in [src/client/games/screens.tsx](../src/client/games/screens.tsx). That screen gets the view and `sendMove`. It does not touch the socket. The room shell sends `{ "type": "move", "move": ... }`.
+The registry is [src/shared/games/registry.ts](../src/shared/games/registry.ts). The server and the browser both import it. The server calls `create`, `parseMove`, `apply`, and `view`, and `alarm`, `tick`, and `leave` when the module has them. The browser maps the same `id` to a React screen in [src/client/games/screens.tsx](../src/client/games/screens.tsx). That screen gets the view and `sendMove`. It does not touch the socket. The room shell sends `{ "type": "move", "move": ... }`.
 
 Adding a game is a new module plus a registry entry, and a screen under the same id.
 
@@ -19,12 +19,15 @@ type GameModule<State, Move> = {
   finished?(state: State): boolean;
   alarm?(state: State): number | null;
   tick?(state: State, now: number): State;
+  leave?(state: State, presentIds: string[]): State;
 };
 ```
 
 `parseMove` returns `null` when the value is not a move for that game, and the room ignores it. `apply` is the only place the rules live, including a move that only the host may take. When a move changes nothing, `apply` returns the same state and the room does not send. `view` is what that player's `game.state` contains. A game can return its whole state, or it can leave out another player's cards, hand, or role.
 
 `alarm` returns the server time for the next wake-up, or `null` when the game is not waiting. The room sets a Durable Object alarm for that time. When it fires, the room calls `tick` with the server clock. A client cannot send that wake-up. The try bench on the home screen runs the same clock in the page, so a game can be refined without a room. That bench is described in [client.md](client.md).
+
+`leave` is called when the set of connected people changes. `presentIds` are the client ids still in the room. A turn-based game should pass the turn if the current player is not in that list.
 
 Until the host chooses, `gameId` is the first module in the registry, so **Start** still works.
 
@@ -44,4 +47,20 @@ At the end every screen shows the same times. The winner is the lowest total. Th
 
 `view` returns the full multiplication state plus `remainingMs`, the milliseconds left on the current problem when the message was sent. The screen counts down from that. Every screen in the round shows the same problem, the same marks, and the same times.
 
-A refresh opens a new connection. That connection can see the round, and it does not take the earlier seat or score.
+A refresh on the same device joins with the same client id and keeps that seat and score.
+
+## Pairs
+
+[src/shared/games/pairs.ts](../src/shared/games/pairs.ts) is the second module. Its id is `pairs` and the lobby name is Pairs.
+
+`create` copies the players into a score list at zero and fills a 6×6 board. It draws 18 emoji from a fixed pool of common faces, animals, food, and symbols, then places each emoji on two random cells, so every cell is a card. For the first three seconds every card is face up. After that the cards turn face down and the first seated player may move.
+
+A player sends `{ "type": "flip", "index": 14 }` for a cell from 0 through 35. Only the player whose turn it is may flip, and only a face-down card. The first flip shows that card to every screen. The second flip shows the other card. Both cards then stay visible for a short pause so every screen can catch up. The board stays locked during that pause: a match marks them and scores a point, a miss turns them face down afterward, and only then does the next seated player's turn begin. Someone who was not in the room when the round started is not on the list, and a flip from them is ignored. On a screen that is waiting, the face-down cards are locked and the banner says who the turn belongs to. That banner has a fixed height so the grid does not jump. A tap on a card marks it selected at once, so a slow screen can still take a second flip. When the round ends, every screen opens a short celebration: flying emoji sit on top of the dim overlay, the winner (or a tie) is named, and the ranking lists place, name, and pair count. The host can play again from there or close it to use the buttons under the board.
+
+When every pair is found, the round ends. The winner is the highest pair count. That row is marked Winner. When the highest count is shared, those rows are marked Tied.
+
+`finished` is true once the board is clear of unmatched cards. The host then sees **Play again** and **Back to lobby**. Play again sends `again`. Back to lobby sends `lobby`. Everyone else sees "Waiting for the host."
+
+`view` hides the emoji on face-down cards. Revealed and matched cells keep their kind and include the emoji. `remainingMs` is the time left on the peek or on a match or miss pause. Every screen in the round sees the same board.
+
+If that person disconnects on their turn, `leave` passes the turn to the next seated person who is still connected and clears any half-finished flip. A refresh on the same device takes the earlier seat and score. They play when the turn comes around again.

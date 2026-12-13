@@ -25,4 +25,4 @@ Browser  --socket-->  /parties/game/<code>  -->  GameRoom
 
 The binding in `wrangler.jsonc` is named `Game`. PartyServer turns that name into the party `game`, which is why the socket path is `/parties/game/<code>`. The class itself is `GameRoom`. Page loads are static files. Paths under `/parties/*` are handled by the Worker first (`run_worker_first`).
 
-There is no login. A display name and a room code are the whole session. The host picks a game in the lobby and starts it, and every screen in that room follows. When a round is over, the host can deal it again or return the room to the lobby. The first game is a short multiplication round.
+There is no login. A display name and a room code are the whole session. The host picks a game in the lobby and starts it, and every screen in that room follows. When a round is over, the host can deal it again or return the room to the lobby. The registered games are a short multiplication round and a pairs memory board.

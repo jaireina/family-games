@@ -18,6 +18,8 @@ function freshRoom(): RoomState {
 
 export class GameRoom extends Server<Env> {
   #state: RoomState = freshRoom();
+  /** Live socket id → stable client id from that device. */
+  #seats = new Map<string, string>();
 
   override async onMessage(connection: Connection, message: string | ArrayBuffer | ArrayBufferView) {
     if (typeof message !== "string") return;
@@ -25,32 +27,37 @@ export class GameRoom extends Server<Env> {
     if (!action) return;
 
     if (action.type === "join") {
-      this.#join(connection.id, action.name);
+      this.#join(connection.id, action.name, action.clientId);
+      this.#skipAway();
       this.#broadcast();
+      await this.#arm();
       return;
     }
 
+    const playerId = this.#playerId(connection.id);
+    if (!playerId) return;
+
     if (action.type === "choose") {
-      this.#choose(connection.id, action.gameId);
+      this.#choose(playerId, action.gameId);
       return;
     }
 
     if (action.type === "start") {
-      if (this.#start(connection.id)) await this.#arm();
+      if (this.#start(playerId)) await this.#arm();
       return;
     }
 
     if (action.type === "again") {
-      if (this.#again(connection.id)) await this.#arm();
+      if (this.#again(playerId)) await this.#arm();
       return;
     }
 
     if (action.type === "lobby") {
-      if (this.#lobby(connection.id)) await this.#arm();
+      if (this.#lobby(playerId)) await this.#arm();
       return;
     }
 
-    if (this.#move(connection.id, action.move)) await this.#arm();
+    if (this.#move(playerId, action.move)) await this.#arm();
   }
 
   override async onAlarm() {
@@ -59,11 +66,8 @@ export class GameRoom extends Server<Env> {
     const game = getGame(current.id);
     if (!game?.tick) return;
     const next = game.tick(current.state, Date.now());
-    if (next === current.state) {
-      await this.#arm();
-      return;
-    }
-    this.#state.game = { id: current.id, state: next };
+    if (next !== current.state) this.#state.game = { id: current.id, state: next };
+    this.#skipAway();
     this.#broadcast();
     await this.#arm();
   }
@@ -71,45 +75,82 @@ export class GameRoom extends Server<Env> {
   override async onClose(connection: Connection) {
     const current = this.getConnection(connection.id);
     if (current && current !== connection) return;
-    const nextPlayers = this.#state.players.filter((player) => player.id !== connection.id);
-    if (nextPlayers.length === this.#state.players.length) return;
+    const clientId = this.#seats.get(connection.id);
+    this.#seats.delete(connection.id);
+    if (!clientId) return;
+    if (this.#presentIds().includes(clientId)) return;
+
+    const nextPlayers = this.#state.players.filter((player) => player.id !== clientId);
+    if (nextPlayers.length === this.#state.players.length) {
+      this.#skipAway();
+      this.#broadcast();
+      await this.#arm();
+      return;
+    }
     if (nextPlayers.length === 0) {
       this.#state = freshRoom();
+      this.#seats.clear();
       await this.ctx.storage.deleteAlarm();
       return;
     }
     this.#state.players = nextPlayers;
+    this.#skipAway();
     this.#broadcast();
+    await this.#arm();
   }
 
-  #join(connectionId: string, name: string) {
-    const existing = this.#state.players.find((player) => player.id === connectionId);
+  #playerId(connectionId: string): string | undefined {
+    return this.#seats.get(connectionId);
+  }
+
+  #presentIds(): string[] {
+    const ids = new Set<string>();
+    for (const connection of this.getConnections()) {
+      const id = this.#seats.get(connection.id);
+      if (id) ids.add(id);
+    }
+    return [...ids];
+  }
+
+  #skipAway() {
+    const current = this.#state.game;
+    if (this.#state.phase !== "playing" || !current) return;
+    const game = getGame(current.id);
+    if (!game?.leave) return;
+    const next = game.leave(current.state, this.#presentIds());
+    if (next === current.state) return;
+    this.#state.game = { id: current.id, state: next };
+  }
+
+  #join(connectionId: string, name: string, clientId: string) {
+    this.#seats.set(connectionId, clientId);
+    const existing = this.#state.players.find((player) => player.id === clientId);
     if (existing) {
       existing.name = name;
       return;
     }
     if (this.#state.players.length === 0) {
       this.#state = {
-        players: [{ id: connectionId, name }],
-        hostId: connectionId,
+        players: [{ id: clientId, name }],
+        hostId: clientId,
         phase: "lobby",
         gameId: defaultGameId(),
         game: null,
       };
       return;
     }
-    this.#state.players.push({ id: connectionId, name });
+    this.#state.players.push({ id: clientId, name });
   }
 
-  #choose(connectionId: string, gameId: string) {
-    if (connectionId !== this.#state.hostId || this.#state.phase !== "lobby") return;
+  #choose(playerId: string, gameId: string) {
+    if (playerId !== this.#state.hostId || this.#state.phase !== "lobby") return;
     if (!getGame(gameId) || this.#state.gameId === gameId) return;
     this.#state.gameId = gameId;
     this.#broadcast();
   }
 
-  #start(connectionId: string): boolean {
-    if (connectionId !== this.#state.hostId || this.#state.phase !== "lobby") return false;
+  #start(playerId: string): boolean {
+    if (playerId !== this.#state.hostId || this.#state.phase !== "lobby") return false;
     const game = getGame(this.#state.gameId) ?? getGame(defaultGameId());
     if (!game) return false;
     this.#state.phase = "playing";
@@ -119,9 +160,9 @@ export class GameRoom extends Server<Env> {
     return true;
   }
 
-  #again(connectionId: string): boolean {
+  #again(playerId: string): boolean {
     const current = this.#state.game;
-    if (connectionId !== this.#state.hostId || this.#state.phase !== "playing" || !current) return false;
+    if (playerId !== this.#state.hostId || this.#state.phase !== "playing" || !current) return false;
     const game = getGame(current.id);
     if (!game?.finished?.(current.state)) return false;
     this.#state.game = { id: game.id, state: game.create(this.#state.players) };
@@ -129,9 +170,9 @@ export class GameRoom extends Server<Env> {
     return true;
   }
 
-  #lobby(connectionId: string): boolean {
+  #lobby(playerId: string): boolean {
     const current = this.#state.game;
-    if (connectionId !== this.#state.hostId || this.#state.phase !== "playing" || !current) return false;
+    if (playerId !== this.#state.hostId || this.#state.phase !== "playing" || !current) return false;
     const game = getGame(current.id);
     if (!game?.finished?.(current.state)) return false;
     this.#state.phase = "lobby";
@@ -140,16 +181,16 @@ export class GameRoom extends Server<Env> {
     return true;
   }
 
-  #move(connectionId: string, move: unknown): boolean {
+  #move(playerId: string, move: unknown): boolean {
     const current = this.#state.game;
     if (this.#state.phase !== "playing" || !current) return false;
     const game = getGame(current.id);
     if (!game) return false;
     const parsed = game.parseMove(move);
     if (parsed === null) return false;
-    const next = game.apply(current.state, connectionId, this.#state.hostId, parsed);
+    const next = game.apply(current.state, playerId, this.#state.hostId, parsed);
     if (next === current.state) return false;
-    this.#state.game = { id: game.id, state: next };
+    this.#state.game = { id: current.id, state: next };
     this.#broadcast();
     return true;
   }
@@ -176,7 +217,8 @@ export class GameRoom extends Server<Env> {
 
     const game = getGame(current.id);
     for (const connection of this.getConnections()) {
-      const view = game ? game.view(current.state, connection.id) : current.state;
+      const playerId = this.#playerId(connection.id) ?? connection.id;
+      const view = game ? game.view(current.state, playerId) : current.state;
       const message: ServerMessage = {
         type: "state",
         state: {
