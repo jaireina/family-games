@@ -64,3 +64,13 @@ When every pair is found, the round ends. The winner is the highest pair count. 
 `view` hides the emoji on face-down cards. Revealed and matched cells keep their kind and include the emoji. `remainingMs` is the time left on the peek or on a match or miss pause. Every screen in the round sees the same board.
 
 If that person disconnects on their turn, `leave` passes the turn to the next seated person who is still connected and clears any half-finished flip. A refresh on the same device takes the earlier seat and score. They play when the turn comes around again.
+
+## Planes
+
+[src/shared/games/planes.ts](../src/shared/games/planes.ts) is the third module. Its id is `planes` and the lobby name is Planes. The screen is Phaser, in [src/client/games/planes-scene.ts](../src/client/games/planes-scene.ts). Phaser draws the course. The module owns the race.
+
+Every seated player gets a plane. Colors come from a fixed palette, in seat order. The course is a side view: planes drift forward on their own and sink unless the player taps or presses space. A tap sends `{ "type": "flap" }`. The room steps the race about every 40ms. A player's own tap is shown immediately, then matched to the server step. The first three seconds show a large countdown overlay on every screen, then the race starts together.
+
+Hazards are clouds and birds drawn as soft shapes. Their hitboxes sit inside those shapes so a freeze lines up with a visible touch. Clouds stay put. Birds fly left, a bit slower than the planes, and wrap when they leave the course. Positions start from `FIXED_OBSTACLES`. `RANDOMIZE_COURSE` is false, so every round uses that list. Set it true to keep the same hazards and pick new heights. The ceiling and the ground also stop a plane. A crash freezes that plane for 2 seconds. It then ignores hazards for a short moment so a tap can climb clear. Other planes keep flying. If someone disconnects, their plane waits in place until that device rejoins. The course has a **Full screen** control so a phone can fill the display.
+
+The first plane to reach the finish ends the round. The overlay names the winner and lists how far everyone else got. The host can play again from there or close it. Someone who was not in the room when the round started can watch. A refresh on the same device keeps that plane.

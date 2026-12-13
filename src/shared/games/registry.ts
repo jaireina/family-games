@@ -1,6 +1,7 @@
 import type { Player } from "../protocol";
 import { multiplication } from "./multiplication";
 import { pairs } from "./pairs";
+import { planes } from "./planes";
 import type { GameModule } from "./types";
 
 export type { GameModule };
@@ -33,7 +34,7 @@ function publish<State, Move>(game: GameModule<State, Move>): AnyGameModule {
   };
 }
 
-export const games: readonly AnyGameModule[] = [publish(multiplication), publish(pairs)];
+export const games: readonly AnyGameModule[] = [publish(multiplication), publish(pairs), publish(planes)];
 
 export function getGame(id: string): AnyGameModule | undefined {
   return games.find((game) => game.id === id);
