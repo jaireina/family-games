@@ -60,7 +60,8 @@ export function Bench({ onLeave }: { onLeave: () => void }) {
       if (!current) return current;
       const game = getGame(current.gameId);
       if (!game?.finished?.(current.state)) return current;
-      return { ...current, state: game.create(current.players) };
+      const next = game.again?.(current.state, current.players) ?? game.create(current.players);
+      return { ...current, state: next };
     });
   }
 

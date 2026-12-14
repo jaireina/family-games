@@ -2,11 +2,12 @@ import type { Player } from "../protocol";
 import type { GameModule } from "./types";
 
 export const WORLD_HEIGHT = 270;
-export const FINISH_X = 1760;
+export const FINISH_X = 3520;
 export const PLANE_W = 32;
 export const PLANE_H = 20;
 export const CEILING_H = 12;
 export const GROUND_H = 16;
+export const MAX_LEVEL = 2;
 /** Set true to place the same hazards at new heights each round. */
 export const RANDOMIZE_COURSE = false;
 
@@ -14,8 +15,12 @@ const TICK_MS = 40;
 const COUNTDOWN_MS = 3_000;
 const FREEZE_MS = 2_000;
 const INVINCIBLE_MS = 1_200;
+/** Brief shield after a woodpecker knockback so the same bird does not hit again. */
+const BOUNCE_INVINCIBLE_MS = 700;
+const WOODPECKER_KNOCKBACK = 110;
+const PLANE_START_X = 36;
 const FORWARD_SPEED = 145;
-/** Birds fly left, a bit slower than planes fly right. */
+/** Crows and woodpeckers fly left, a bit slower than planes fly right. */
 const BIRD_SPEED = 95;
 const GRAVITY = 820;
 const FLAP_VELOCITY = -310;
@@ -26,7 +31,7 @@ const BIRD_WRAP_RIGHT = FINISH_X + 140;
 
 const PLANE_COLORS = ["#e23d3d", "#2f6fed", "#1f9d55", "#e0a106", "#9b4dca", "#e86f1a", "#0e9aa7", "#d63d7a"];
 
-export type ObstacleKind = "cloud" | "bird";
+export type ObstacleKind = "cloud" | "crow" | "woodpecker";
 
 export type Obstacle = {
   kind: ObstacleKind;
@@ -55,6 +60,7 @@ export type Plane = {
 export type PlanesPhase = "countdown" | "flying" | "done";
 
 export type PlanesState = {
+  level: number;
   planes: Plane[];
   obstacles: Obstacle[];
   phase: PlanesPhase;
@@ -63,38 +69,60 @@ export type PlanesState = {
   winnerId: string | null;
 };
 
-export type PlanesMove = { type: "flap" };
+export type PlanesMove = { type: "flap" } | { type: "setLevel"; level: number };
 
-const FIXED_OBSTACLES: Obstacle[] = [
-  { kind: "cloud", x: 280, y: 36, w: 78, h: 40 },
-  { kind: "bird", x: 430, y: 168, w: 36, h: 26 },
-  { kind: "cloud", x: 560, y: 150, w: 86, h: 44 },
-  { kind: "bird", x: 720, y: 64, w: 36, h: 26 },
-  { kind: "cloud", x: 860, y: 188, w: 90, h: 42 },
-  { kind: "bird", x: 1020, y: 96, w: 36, h: 26 },
-  { kind: "cloud", x: 1160, y: 40, w: 74, h: 38 },
-  { kind: "bird", x: 1320, y: 176, w: 36, h: 26 },
-  { kind: "cloud", x: 1480, y: 112, w: 88, h: 44 },
-  { kind: "bird", x: 1620, y: 48, w: 36, h: 26 },
+/** Level 1 course: clouds and crows only. X positions span the doubled finish. */
+const LEVEL_1_OBSTACLES: Obstacle[] = [
+  { kind: "cloud", x: 560, y: 36, w: 78, h: 40 },
+  { kind: "crow", x: 860, y: 168, w: 36, h: 26 },
+  { kind: "cloud", x: 1120, y: 150, w: 86, h: 44 },
+  { kind: "crow", x: 1440, y: 64, w: 36, h: 26 },
+  { kind: "cloud", x: 1720, y: 188, w: 90, h: 42 },
+  { kind: "crow", x: 2040, y: 96, w: 36, h: 26 },
+  { kind: "cloud", x: 2320, y: 40, w: 74, h: 38 },
+  { kind: "crow", x: 2640, y: 176, w: 36, h: 26 },
+  { kind: "cloud", x: 2960, y: 112, w: 88, h: 44 },
+  { kind: "crow", x: 3240, y: 48, w: 36, h: 26 },
+];
+
+/** Level 2+: rearranged clouds/crows, plus larger woodpeckers that knock back. */
+const LEVEL_2_OBSTACLES: Obstacle[] = [
+  { kind: "cloud", x: 480, y: 160, w: 82, h: 42 },
+  { kind: "crow", x: 760, y: 48, w: 36, h: 26 },
+  { kind: "woodpecker", x: 1040, y: 120, w: 44, h: 32 },
+  { kind: "cloud", x: 1360, y: 28, w: 90, h: 44 },
+  { kind: "crow", x: 1640, y: 180, w: 36, h: 26 },
+  { kind: "cloud", x: 1920, y: 100, w: 76, h: 40 },
+  { kind: "woodpecker", x: 2200, y: 56, w: 44, h: 32 },
+  { kind: "cloud", x: 2480, y: 176, w: 88, h: 42 },
+  { kind: "crow", x: 2760, y: 88, w: 36, h: 26 },
+  { kind: "woodpecker", x: 3080, y: 150, w: 44, h: 32 },
+  { kind: "cloud", x: 3320, y: 44, w: 70, h: 36 },
 ];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function courseObstacles(): Obstacle[] {
-  if (!RANDOMIZE_COURSE) return FIXED_OBSTACLES.map((item) => ({ ...item }));
-  return FIXED_OBSTACLES.map((item) => ({
+function isBird(kind: ObstacleKind): boolean {
+  return kind === "crow" || kind === "woodpecker";
+}
+
+function courseForLevel(level: number): Obstacle[] {
+  const base = level <= 1 ? LEVEL_1_OBSTACLES : LEVEL_2_OBSTACLES;
+  if (!RANDOMIZE_COURSE) return base.map((item) => ({ ...item }));
+  return base.map((item) => ({
     ...item,
     y: 20 + Math.floor(Math.random() * (WORLD_HEIGHT - item.h - 48)),
   }));
 }
 
-function startY(index: number, count: number): number {
-  const mid = (WORLD_HEIGHT - PLANE_H) / 2;
-  const spread = (index - (count - 1) / 2) * 22;
-  const floor = WORLD_HEIGHT - GROUND_H - PLANE_H;
-  return Math.max(CEILING_H + 8, Math.min(floor - 8, mid + spread));
+function startY(): number {
+  return WORLD_HEIGHT - GROUND_H - PLANE_H;
+}
+
+function startX(index: number): number {
+  return PLANE_START_X + index * 10;
 }
 
 /** Keep the plane hitbox inside the painted body so a crash matches what you see. */
@@ -102,7 +130,9 @@ const PLANE_PAD_X = 6;
 const PLANE_PAD_Y = 4;
 
 function obstaclePad(kind: ObstacleKind): number {
-  return kind === "cloud" ? 8 : 5;
+  if (kind === "cloud") return 8;
+  if (kind === "woodpecker") return 6;
+  return 5;
 }
 
 function overlaps(x: number, y: number, obstacle: Obstacle): boolean {
@@ -144,6 +174,11 @@ function stepPlane(plane: Plane, dt: number, now: number, obstacles: Obstacle[])
 
   if (!plane.connected || plane.status === "away") return plane;
 
+  // Sit on the ground until the first flap — no forward drift or gravity yet.
+  if (plane.flaps === 0 && plane.status === "flying") {
+    return { ...plane, y: startY(), vy: 0 };
+  }
+
   let status: PlaneStatus = plane.status;
   if (status === "invincible" && now >= (plane.invincibleUntil ?? 0)) status = "flying";
 
@@ -157,8 +192,23 @@ function stepPlane(plane: Plane, dt: number, now: number, obstacles: Obstacle[])
     return { ...plane, x, y: pinY(y), vy, status, invincibleUntil: plane.invincibleUntil };
   }
 
-  const crashed = hitsBounds(y) || obstacles.some((obstacle) => overlaps(x, y, obstacle));
-  if (crashed) {
+  if (hitsBounds(y)) {
+    return { ...plane, x, y: pinY(y), vy: 0, status: "frozen", frozenUntil: now + FREEZE_MS };
+  }
+
+  for (const obstacle of obstacles) {
+    if (!overlaps(x, y, obstacle)) continue;
+    if (obstacle.kind === "woodpecker") {
+      return {
+        ...plane,
+        x: Math.max(PLANE_START_X, x - WOODPECKER_KNOCKBACK),
+        y: pinY(y),
+        vy: Math.min(vy, FLAP_VELOCITY * 0.35),
+        status: "invincible",
+        invincibleUntil: now + BOUNCE_INVINCIBLE_MS,
+        frozenUntil: null,
+      };
+    }
     return { ...plane, x, y: pinY(y), vy: 0, status: "frozen", frozenUntil: now + FREEZE_MS };
   }
 
@@ -167,7 +217,7 @@ function stepPlane(plane: Plane, dt: number, now: number, obstacles: Obstacle[])
 
 function stepBirds(obstacles: Obstacle[], dt: number): Obstacle[] {
   return obstacles.map((obstacle) => {
-    if (obstacle.kind !== "bird") return obstacle;
+    if (!isBird(obstacle.kind)) return obstacle;
     let x = obstacle.x - BIRD_SPEED * dt;
     if (x + obstacle.w < BIRD_WRAP_LEFT) x = BIRD_WRAP_RIGHT;
     return { ...obstacle, x };
@@ -228,15 +278,17 @@ export function extrapolate(state: PlanesState, elapsedMs: number, pendingPlayer
   return run(flapped, duration);
 }
 
-function create(players: Player[]): PlanesState {
+function createAtLevel(players: Player[], level: number): PlanesState {
   const now = Date.now();
+  const safeLevel = Math.max(1, Math.min(MAX_LEVEL, Math.floor(level) || 1));
   return {
+    level: safeLevel,
     planes: players.map((player, index) => ({
       playerId: player.id,
       name: player.name,
       color: PLANE_COLORS[index % PLANE_COLORS.length] ?? "#e23d3d",
-      x: 36,
-      y: startY(index, players.length),
+      x: startX(index),
+      y: startY(),
       vy: 0,
       flaps: 0,
       status: "flying",
@@ -244,7 +296,7 @@ function create(players: Player[]): PlanesState {
       frozenUntil: null,
       invincibleUntil: null,
     })),
-    obstacles: courseObstacles(),
+    obstacles: courseForLevel(safeLevel),
     phase: "countdown",
     simTime: now,
     countdownUntil: now + COUNTDOWN_MS,
@@ -252,14 +304,41 @@ function create(players: Player[]): PlanesState {
   };
 }
 
-function parseMove(value: unknown): PlanesMove | null {
-  if (!isRecord(value) || value.type !== "flap") return null;
-  return { type: "flap" };
+function create(players: Player[]): PlanesState {
+  return createAtLevel(players, 1);
 }
 
-function apply(state: PlanesState, playerId: string, _hostId: string, _move: PlanesMove): PlanesState {
-  if (state.phase !== "flying") return state;
-  return withFlap(state, playerId);
+/** Replay the same selected level. Host changes level with `setLevel` before this. */
+function again(state: PlanesState, players: Player[]): PlanesState {
+  return createAtLevel(players, state.level);
+}
+
+function parseMove(value: unknown): PlanesMove | null {
+  if (!isRecord(value)) return null;
+  if (value.type === "flap") return { type: "flap" };
+  if (value.type !== "setLevel") return null;
+  if (typeof value.level !== "number" || !Number.isInteger(value.level)) return null;
+  if (value.level < 1 || value.level > MAX_LEVEL) return null;
+  return { type: "setLevel", level: value.level };
+}
+
+function apply(state: PlanesState, playerId: string, hostId: string, move: PlanesMove): PlanesState {
+  if (move.type === "flap") {
+    if (state.phase !== "flying") return state;
+    return withFlap(state, playerId);
+  }
+
+  if (playerId !== hostId) return state;
+  if (state.phase === "flying") return state;
+  if (move.level === state.level) return state;
+
+  if (state.phase === "done") {
+    return { ...state, level: move.level };
+  }
+
+  // Countdown: rebuild the course for the chosen level and restart the countdown.
+  const players = state.planes.map((plane) => ({ id: plane.playerId, name: plane.name }));
+  return createAtLevel(players, move.level);
 }
 
 function tick(state: PlanesState, now: number): PlanesState {
@@ -318,7 +397,7 @@ function view(state: PlanesState, _playerId: string): PlanesState {
 
 function parseObstacle(value: unknown): Obstacle | null {
   if (!isRecord(value)) return null;
-  if (value.kind !== "cloud" && value.kind !== "bird") return null;
+  if (value.kind !== "cloud" && value.kind !== "crow" && value.kind !== "woodpecker") return null;
   if (typeof value.x !== "number" || typeof value.y !== "number") return null;
   if (typeof value.w !== "number" || typeof value.h !== "number") return null;
   if (![value.x, value.y, value.w, value.h].every((item) => Number.isFinite(item))) return null;
@@ -363,6 +442,7 @@ export function parsePlanesState(value: unknown): PlanesState | null {
   if (typeof value.simTime !== "number" || !Number.isFinite(value.simTime)) return null;
   if (typeof value.countdownUntil !== "number" || !Number.isFinite(value.countdownUntil)) return null;
   if (value.winnerId !== null && (typeof value.winnerId !== "string" || !value.winnerId)) return null;
+  if (typeof value.level !== "number" || !Number.isInteger(value.level) || value.level < 1) return null;
 
   const planes: Plane[] = [];
   for (const plane of value.planes) {
@@ -378,6 +458,7 @@ export function parsePlanesState(value: unknown): PlanesState | null {
   }
 
   return {
+    level: value.level,
     planes,
     obstacles,
     phase: value.phase,
@@ -391,6 +472,7 @@ export const planes = {
   id: "planes",
   name: "Planes",
   create,
+  again,
   parseMove,
   apply,
   view,

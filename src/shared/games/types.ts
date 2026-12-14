@@ -4,6 +4,11 @@ export type GameModule<State, Move> = {
   id: string;
   name: string;
   create(players: Player[]): State;
+  /**
+   * Optional next round from the finished state (for example keeping the
+   * selected level). When missing, the room calls `create` again.
+   */
+  again?(state: State, players: Player[]): State;
   parseMove(value: unknown): Move | null;
   apply(state: State, playerId: string, hostId: string, move: Move): State;
   view(state: State, playerId: string): unknown;

@@ -70,18 +70,47 @@ input {
   min-width: 0;
 }
 
-.planes-stage-wrap:fullscreen {
-  display: grid;
-  place-items: center;
+html.planes-immersive-open,
+html.planes-immersive-open body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.planes-stage-wrap:fullscreen,
+.planes-stage-wrap:-webkit-full-screen,
+.planes-stage-wrap.is-immersive {
+  display: block;
+  position: relative;
   width: 100%;
   height: 100%;
   background: #1a2430;
   padding: 0;
+  overflow: hidden;
 }
 
-.planes-stage-wrap:fullscreen .planes-stage {
-  width: min(100vw, calc(100vh * 16 / 9));
-  height: min(100vh, calc(100vw * 9 / 16));
+/* iPad/iPhone: Element Fullscreen API is missing or limited — fill the viewport. */
+.planes-stage-wrap.is-immersive {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  max-width: none;
+  margin: 0;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+  box-sizing: border-box;
+}
+
+.planes-stage-wrap:fullscreen .planes-stage,
+.planes-stage-wrap:-webkit-full-screen .planes-stage,
+.planes-stage-wrap.is-immersive .planes-stage {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: min(100vw, calc(100dvh * 16 / 9));
+  height: min(100dvh, calc(100vw * 9 / 16));
   aspect-ratio: 16 / 9;
   border-radius: 0;
 }
@@ -90,7 +119,7 @@ input {
   position: absolute;
   top: 0.55rem;
   right: 0.55rem;
-  z-index: 4;
+  z-index: 6;
   min-height: 2.2rem;
   padding: 0.35rem 0.7rem;
   border: 1px solid rgb(255 255 255 / 35%);
@@ -101,9 +130,46 @@ input {
   font-weight: 700;
 }
 
-.planes-stage-wrap:fullscreen .planes-fullscreen {
-  top: 1rem;
-  right: 1rem;
+.planes-stage-wrap:fullscreen .planes-fullscreen,
+.planes-stage-wrap:-webkit-full-screen .planes-fullscreen,
+.planes-stage-wrap.is-immersive .planes-fullscreen {
+  position: fixed;
+  top: max(1rem, env(safe-area-inset-top));
+  right: max(1rem, env(safe-area-inset-right));
+  z-index: 10001;
+}
+
+.planes-stage-wrap .celebrate {
+  border-radius: 0.75rem;
+  /* Promote above WebGL canvas layers on Android Chrome. */
+  transform: translateZ(0);
+}
+
+.planes-stage-wrap:fullscreen .celebrate,
+.planes-stage-wrap:-webkit-full-screen .celebrate,
+.planes-stage-wrap.is-immersive .celebrate {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  border-radius: 0;
+}
+
+.planes-stage-wrap:fullscreen .planes-countdown,
+.planes-stage-wrap:-webkit-full-screen .planes-countdown,
+.planes-stage-wrap.is-immersive .planes-countdown {
+  position: fixed;
+  inset: 0;
+  z-index: 9998;
+  border-radius: 0;
+}
+
+.planes-stage-wrap:has(.celebrate) .planes-stage {
+  pointer-events: none;
+}
+
+/* Android Chrome often paints WebGL above HTML siblings; hide it under results. */
+.planes-stage-wrap:has(.celebrate) .planes-stage canvas {
+  visibility: hidden;
 }
 
 .planes-stage {
@@ -121,6 +187,25 @@ input {
   display: block;
   max-width: 100% !important;
   height: auto !important;
+}
+
+.planes-levels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.planes-levels button {
+  min-height: 2.4rem;
+  padding: 0.35rem 0.85rem;
+}
+
+.celebrate-panel .planes-levels {
+  justify-content: stretch;
+}
+
+.celebrate-panel .planes-levels button {
+  flex: 1;
 }
 
 .planes-countdown {

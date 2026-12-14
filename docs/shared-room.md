@@ -24,7 +24,7 @@ The list is whatever the server last sent. The row that matches this browser's s
 
 Under the names, the lobby lists the games from the registry. The first game is selected as soon as the room exists, before anyone presses it. The host can choose a row. That sends `choose`, and the other screens mark the same row. A person who is not the host sees the list and does not get buttons.
 
-The list has Multiplication, Pairs, and Planes.
+The list has Multiplication, Pairs, and Planes. Each game’s rules and mechanics are linked from [games.md](games.md).
 
 ## Start
 

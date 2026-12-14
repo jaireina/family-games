@@ -165,7 +165,8 @@ export class GameRoom extends Server<Env> {
     if (playerId !== this.#state.hostId || this.#state.phase !== "playing" || !current) return false;
     const game = getGame(current.id);
     if (!game?.finished?.(current.state)) return false;
-    this.#state.game = { id: game.id, state: game.create(this.#state.players) };
+    const next = game.again?.(current.state, this.#state.players) ?? game.create(this.#state.players);
+    this.#state.game = { id: game.id, state: next };
     this.#broadcast();
     return true;
   }

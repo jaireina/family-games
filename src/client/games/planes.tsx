@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import Phaser from "phaser";
-import { FINISH_X, parsePlanesState, type Plane, type PlanesState } from "../../shared/games/planes";
+import { FINISH_X, MAX_LEVEL, parsePlanesState, type Plane, type PlanesState } from "../../shared/games/planes";
 import type { GameScreenProps } from "./types";
 import { PlanesScene } from "./planes-scene";
 
@@ -25,7 +25,9 @@ export function PlanesScreen({
   const [localFlaps, setLocalFlaps] = useState(0);
   const [celebrateOpen, setCelebrateOpen] = useState(true);
   const [fullscreen, setFullscreen] = useState(false);
+  const [immersive, setImmersive] = useState(false);
   const serverNow = useServerNow(state?.simTime ?? Date.now());
+  const expanded = fullscreen || immersive;
 
   const mine = state?.planes.find((plane) => plane.playerId === playerId) ?? null;
   const seated = Boolean(mine);
@@ -92,21 +94,63 @@ export function PlanesScreen({
 
   useEffect(() => {
     const onChange = () => {
-      setFullscreen(Boolean(document.fullscreenElement));
+      const active = getFullscreenElement();
+      setFullscreen(Boolean(active));
+      if (active) leaveImmersive(setImmersive);
       window.setTimeout(() => sceneRef.current?.refreshScale(), 50);
     };
     document.addEventListener("fullscreenchange", onChange);
-    return () => document.removeEventListener("fullscreenchange", onChange);
+    document.addEventListener("webkitfullscreenchange", onChange);
+    return () => {
+      document.removeEventListener("fullscreenchange", onChange);
+      document.removeEventListener("webkitfullscreenchange", onChange);
+      document.documentElement.classList.remove("planes-immersive-open");
+    };
   }, []);
+
+  useEffect(() => {
+    if (!immersive) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") leaveImmersive(setImmersive);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [immersive]);
+
+  useEffect(() => {
+    if (!immersive) return;
+    window.setTimeout(() => sceneRef.current?.refreshScale(), 50);
+  }, [immersive]);
 
   async function toggleFullscreen() {
     const wrap = wrapRef.current;
     if (!wrap) return;
+
+    if (getFullscreenElement() || immersive) {
+      try {
+        if (getFullscreenElement()) await exitFullscreen();
+      } catch {
+        // Ignore exit failures and still clear the CSS fallback.
+      }
+      leaveImmersive(setImmersive);
+      window.setTimeout(() => sceneRef.current?.refreshScale(), 50);
+      return;
+    }
+
+    let enteredNative = false;
     try {
-      if (document.fullscreenElement) await document.exitFullscreen();
-      else await wrap.requestFullscreen();
+      if (canRequestFullscreen(wrap)) {
+        await requestFullscreen(wrap);
+        enteredNative = Boolean(getFullscreenElement());
+      }
     } catch {
-      // Some browsers block fullscreen without a recent gesture, or don't support it.
+      enteredNative = false;
+    }
+
+    // iPad/iPhone often lack Element fullscreen; fill the viewport with CSS instead.
+    if (!enteredNative) {
+      enterImmersive(setImmersive);
+      window.setTimeout(() => sceneRef.current?.refreshScale(), 50);
     }
   }
 
@@ -120,32 +164,51 @@ export function PlanesScreen({
 
   const finished = state.phase === "done";
   const ranked = rankPlanes(state);
+  const currentLevel = state.level;
+  const canPickLevel = interactive && playerId === hostId && state.phase !== "flying";
 
   const countdownLeft = Math.max(0, state.countdownUntil - serverNow);
   const countdownSeconds = Math.ceil(countdownLeft / 1000);
   const countdownLabel = state.phase === "countdown" ? (countdownSeconds > 0 ? String(countdownSeconds) : "Go!") : null;
 
+  function pickLevel(level: number) {
+    if (!canPickLevel || level === currentLevel) return;
+    sendMove({ type: "setLevel", level });
+  }
+
   return (
     <section className="card pairs-card planes-card">
       <Banner state={state} mine={mine} seated={seated} serverNow={serverNow} />
-      <div ref={wrapRef} className="planes-stage-wrap">
+      <div ref={wrapRef} className={immersive ? "planes-stage-wrap is-immersive" : "planes-stage-wrap"}>
         <div ref={stageRef} className="planes-stage" />
         <button
           type="button"
           className="planes-fullscreen"
           onClick={toggleFullscreen}
-          aria-pressed={fullscreen}
+          aria-pressed={expanded}
         >
-          {fullscreen ? "Exit full screen" : "Full screen"}
+          {expanded ? "Exit full screen" : "Full screen"}
         </button>
         {countdownLabel ? (
           <div className="planes-countdown" aria-live="assertive">
             <strong>{countdownLabel}</strong>
-            <p>{countdownSeconds > 0 ? "Get ready" : "Fly!"}</p>
+            <p>{countdownSeconds > 0 ? `Level ${state.level}` : "Fly!"}</p>
           </div>
         ) : null}
+        {finished && celebrateOpen ? (
+          <Celebration
+            state={state}
+            playerId={playerId}
+            canPlayAgain={playerId === hostId && Boolean(onAgain)}
+            canPickLevel={canPickLevel}
+            onPickLevel={pickLevel}
+            onAgain={onAgain}
+            onClose={() => setCelebrateOpen(false)}
+          />
+        ) : null}
       </div>
-      <h2>Race</h2>
+      <LevelPicker level={state.level} canPick={canPickLevel} onPick={pickLevel} />
+      <h2>Race · Level {state.level}</h2>
       <ul className="players" aria-live="polite">
         {ranked.map((plane) => (
           <li key={plane.playerId} className={plane.playerId === playerId ? "turning" : undefined}>
@@ -179,18 +242,51 @@ export function PlanesScreen({
         <p className="quiet">{hostHere ? "Waiting for the host." : "The host has left."}</p>
       ) : null}
       {!seated && !finished ? <p className="quiet">You joined after this round started. You can watch.</p> : null}
-
-      {finished && celebrateOpen ? (
-        <Celebration
-          state={state}
-          playerId={playerId}
-          canPlayAgain={playerId === hostId && Boolean(onAgain)}
-          onAgain={onAgain}
-          onClose={() => setCelebrateOpen(false)}
-        />
-      ) : null}
     </section>
   );
+}
+
+function getFullscreenElement(): Element | null {
+  const doc = document as Document & { webkitFullscreenElement?: Element | null };
+  return document.fullscreenElement ?? doc.webkitFullscreenElement ?? null;
+}
+
+function canRequestFullscreen(el: HTMLElement): boolean {
+  const node = el as HTMLElement & {
+    webkitRequestFullscreen?: () => Promise<void> | void;
+    webkitRequestFullScreen?: () => Promise<void> | void;
+  };
+  return Boolean(node.requestFullscreen || node.webkitRequestFullscreen || node.webkitRequestFullScreen);
+}
+
+async function requestFullscreen(el: HTMLElement): Promise<void> {
+  const node = el as HTMLElement & {
+    webkitRequestFullscreen?: () => Promise<void> | void;
+    webkitRequestFullScreen?: () => Promise<void> | void;
+  };
+  if (node.requestFullscreen) await node.requestFullscreen();
+  else if (node.webkitRequestFullscreen) await node.webkitRequestFullscreen();
+  else if (node.webkitRequestFullScreen) await node.webkitRequestFullScreen();
+}
+
+async function exitFullscreen(): Promise<void> {
+  const doc = document as Document & {
+    webkitExitFullscreen?: () => Promise<void> | void;
+    webkitCancelFullScreen?: () => Promise<void> | void;
+  };
+  if (document.exitFullscreen) await document.exitFullscreen();
+  else if (doc.webkitExitFullscreen) await doc.webkitExitFullscreen();
+  else if (doc.webkitCancelFullScreen) await doc.webkitCancelFullScreen();
+}
+
+function enterImmersive(setImmersive: (value: boolean) => void): void {
+  document.documentElement.classList.add("planes-immersive-open");
+  setImmersive(true);
+}
+
+function leaveImmersive(setImmersive: (value: boolean) => void): void {
+  document.documentElement.classList.remove("planes-immersive-open");
+  setImmersive(false);
 }
 
 function progressLabel(plane: Plane): string {
@@ -225,8 +321,8 @@ function Banner({
     const seconds = Math.max(0, Math.ceil((state.countdownUntil - serverNow) / 1000));
     return (
       <div className="turn-banner wait" aria-live="polite">
-        <strong>Get ready</strong>
-        <p>{seconds}s · tap to climb, or you'll sink</p>
+        <strong>Level {state.level}</strong>
+        <p>{seconds}s · tap to take off when it starts</p>
       </div>
     );
   }
@@ -236,7 +332,7 @@ function Banner({
     return (
       <div className="turn-banner mine" aria-live="polite">
         <strong>{winner ? `${winner.name} wins` : "Race over"}</strong>
-        <p>First to the line</p>
+        <p>Level {state.level} · first to the line</p>
       </div>
     );
   }
@@ -270,6 +366,14 @@ function Banner({
   }
 
   if (seated && mine?.status === "flying") {
+    if (mine.flaps === 0) {
+      return (
+        <div className="turn-banner mine" aria-live="polite">
+          <strong>Tap to take off</strong>
+          <p>You stay put until you flap</p>
+        </div>
+      );
+    }
     const behind = leader && leader.playerId !== mine.playerId && leader.x > mine.x + 48;
     return (
       <div className="turn-banner mine" aria-live="polite">
@@ -304,16 +408,47 @@ function useServerNow(simTime: number): number {
   return now;
 }
 
+function LevelPicker({
+  level,
+  canPick,
+  onPick,
+}: {
+  level: number;
+  canPick: boolean;
+  onPick: (level: number) => void;
+}) {
+  return (
+    <div className="planes-levels" role="group" aria-label="Level">
+      {Array.from({ length: MAX_LEVEL }, (_, index) => index + 1).map((option) => (
+        <button
+          key={option}
+          type="button"
+          className={option === level ? undefined : "secondary"}
+          aria-pressed={option === level}
+          disabled={!canPick}
+          onClick={() => onPick(option)}
+        >
+          Level {option}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function Celebration({
   state,
   playerId,
   canPlayAgain,
+  canPickLevel,
+  onPickLevel,
   onAgain,
   onClose,
 }: {
   state: PlanesState;
   playerId: string;
   canPlayAgain: boolean;
+  canPickLevel: boolean;
+  onPickLevel: (level: number) => void;
   onAgain?: () => void;
   onClose: () => void;
 }) {
@@ -336,7 +471,7 @@ function Celebration({
   return (
     <div className="celebrate" role="dialog" aria-label="Race over">
       <div className="celebrate-panel">
-        <p className="celebrate-eyebrow">Race over</p>
+        <p className="celebrate-eyebrow">Level {state.level}</p>
         <p className="celebrate-title">{winner ? `${winner.name} wins!` : "Race over"}</p>
         <ol className="celebrate-rank">
           {ranked.map((plane, index) => (
@@ -351,6 +486,7 @@ function Celebration({
             </li>
           ))}
         </ol>
+        {canPickLevel ? <LevelPicker level={state.level} canPick={canPickLevel} onPick={onPickLevel} /> : null}
         <div className="celebrate-actions">
           {canPlayAgain ? (
             <button type="button" onClick={onAgain}>

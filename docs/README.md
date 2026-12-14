@@ -12,7 +12,10 @@ How to run the app is in the [README](../README.md). The build order is in [road
 | Messages and room codes | [src/shared/protocol.ts](../src/shared/protocol.ts) | [protocol.md](protocol.md) |
 | Room server | [src/server/index.ts](../src/server/index.ts) | [server.md](server.md) |
 | Browser app | [src/client/](../src/client/) | [client.md](client.md) |
-| Games | [src/shared/games/](../src/shared/games/) | [games.md](games.md) |
+| Games (module contract + index) | [src/shared/games/](../src/shared/games/) | [games.md](games.md) |
+| Multiplication | [src/shared/games/multiplication.ts](../src/shared/games/multiplication.ts) | [multiplication.md](multiplication.md) |
+| Pairs | [src/shared/games/pairs.ts](../src/shared/games/pairs.ts) | [pairs.md](pairs.md) |
+| Planes | [src/shared/games/planes.ts](../src/shared/games/planes.ts) | [planes.md](planes.md) |
 
 One Cloudflare Worker serves both the page and the live room. In development, `npm run dev` runs that Worker locally through the Vite plugin in [vite.config.ts](../vite.config.ts). The plugin reads [wrangler.jsonc](../wrangler.jsonc).
 

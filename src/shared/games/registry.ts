@@ -10,6 +10,7 @@ type AnyGameModule = {
   id: string;
   name: string;
   create(players: Player[]): unknown;
+  again?(state: unknown, players: Player[]): unknown;
   parseMove(value: unknown): unknown | null;
   apply(state: unknown, playerId: string, hostId: string, move: unknown): unknown;
   view(state: unknown, playerId: string): unknown;
@@ -27,6 +28,7 @@ function publish<State, Move>(game: GameModule<State, Move>): AnyGameModule {
     parseMove: (value) => game.parseMove(value),
     apply: (state, playerId, hostId, move) => game.apply(state as State, playerId, hostId, move as Move),
     view: (state, playerId) => game.view(state as State, playerId),
+    ...(game.again ? { again: (state: unknown, players: Player[]) => game.again!(state as State, players) } : {}),
     ...(game.finished ? { finished: (state: unknown) => game.finished!(state as State) } : {}),
     ...(game.alarm ? { alarm: (state: unknown) => game.alarm!(state as State) } : {}),
     ...(game.tick ? { tick: (state: unknown, now: number) => game.tick!(state as State, now) } : {}),
