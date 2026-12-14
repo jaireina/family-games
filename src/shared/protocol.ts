@@ -10,12 +10,22 @@ export type RoomGame = {
   state: unknown;
 };
 
+/** Wins tallied in this room since the room was created (survives Play again). */
+export type SessionWin = {
+  playerId: string;
+  name: string;
+  wins: number;
+};
+
 export type RoomState = {
   players: Player[];
   hostId: string;
   phase: RoomPhase;
   gameId: string;
   game: RoomGame | null;
+  sessionWins: SessionWin[];
+  /** Server-only flag: wins for the current finished round were already counted. */
+  winsRecorded: boolean;
 };
 
 export type ClientMessage =
@@ -130,6 +140,21 @@ function parseRoomGame(value: unknown): RoomGame | null | undefined {
   return { id, state: (value as { state: unknown }).state };
 }
 
+function parseSessionWins(value: unknown): SessionWin[] | null {
+  if (value == null) return [];
+  if (!Array.isArray(value)) return null;
+  const wins: SessionWin[] = [];
+  for (const row of value) {
+    if (!row || typeof row !== "object") return null;
+    const record = row as { playerId?: unknown; name?: unknown; wins?: unknown };
+    if (typeof record.playerId !== "string" || !record.playerId) return null;
+    if (typeof record.name !== "string") return null;
+    if (typeof record.wins !== "number" || !Number.isInteger(record.wins) || record.wins < 0) return null;
+    wins.push({ playerId: record.playerId, name: record.name, wins: record.wins });
+  }
+  return wins;
+}
+
 export function parseServerMessage(raw: string): ServerMessage | null {
   let value: unknown;
   try {
@@ -148,6 +173,8 @@ export function parseServerMessage(raw: string): ServerMessage | null {
     phase?: unknown;
     gameId?: unknown;
     game?: unknown;
+    sessionWins?: unknown;
+    winsRecorded?: unknown;
   };
   if (!Array.isArray(state.players)) return null;
   if (typeof state.hostId !== "string" || !state.hostId) return null;
@@ -156,6 +183,9 @@ export function parseServerMessage(raw: string): ServerMessage | null {
   if (!gameId) return null;
   const game = parseRoomGame(state.game);
   if (game === undefined) return null;
+  const sessionWins = parseSessionWins(state.sessionWins);
+  if (!sessionWins) return null;
+  const winsRecorded = state.winsRecorded == null ? false : state.winsRecorded === true;
   const players: Player[] = [];
   for (const player of state.players) {
     if (!player || typeof player !== "object") return null;
@@ -165,6 +195,14 @@ export function parseServerMessage(raw: string): ServerMessage | null {
   }
   return {
     type: "state",
-    state: { players, hostId: state.hostId, phase: state.phase, gameId, game },
+    state: {
+      players,
+      hostId: state.hostId,
+      phase: state.phase,
+      gameId,
+      game,
+      sessionWins,
+      winsRecorded,
+    },
   };
 }

@@ -1,5 +1,6 @@
 import type { Player } from "../protocol";
-import type { GameModule } from "./types";
+import { START_COUNTDOWN_MS } from "./start-countdown";
+import type { GameModule, RoundWinner } from "./types";
 
 export const GRID_SIZE = 6;
 export const CELL_COUNT = GRID_SIZE * GRID_SIZE;
@@ -230,7 +231,7 @@ export type Score = {
   score: number;
 };
 
-export type PairsPhase = "peek" | "turn" | "miss" | "match" | "done";
+export type PairsPhase = "countdown" | "peek" | "turn" | "miss" | "match" | "done";
 
 export type PairsState = {
   cells: Cell[];
@@ -238,6 +239,7 @@ export type PairsState = {
   turnPlayerId: string;
   revealed: number[];
   phase: PairsPhase;
+  countdownUntil: number | null;
   peekUntil: number | null;
   resolveUntil: number | null;
 };
@@ -331,7 +333,7 @@ function nextPresentPlayerId(scores: Score[], currentId: string, presentIds: str
 }
 
 function skipAway(state: PairsState, presentIds: string[]): PairsState {
-  if (state.phase === "done" || state.phase === "peek") return state;
+  if (state.phase === "done" || state.phase === "peek" || state.phase === "countdown") return state;
   if (presentIds.includes(state.turnPlayerId)) return state;
   const nextId = nextPresentPlayerId(state.scores, state.turnPlayerId, presentIds);
   if (nextId === state.turnPlayerId && !presentIds.includes(nextId)) {
@@ -352,6 +354,9 @@ function skipAway(state: PairsState, presentIds: string[]): PairsState {
 }
 
 function remainingMs(state: PairsState, now = Date.now()): number {
+  if (state.phase === "countdown" && state.countdownUntil != null) {
+    return Math.max(0, state.countdownUntil - now);
+  }
   if (state.phase === "peek" && state.peekUntil != null) {
     return Math.max(0, state.peekUntil - now);
   }
@@ -372,8 +377,9 @@ function create(players: Player[]): PairsState {
     scores,
     turnPlayerId: scores[0]?.playerId ?? "",
     revealed: [],
-    phase: "peek",
-    peekUntil: Date.now() + PEEK_MS,
+    phase: "countdown",
+    countdownUntil: Date.now() + START_COUNTDOWN_MS,
+    peekUntil: null,
     resolveUntil: null,
   };
 }
@@ -418,6 +424,7 @@ function apply(state: PairsState, playerId: string, _hostId: string, move: Pairs
         scores,
         revealed,
         phase: "done",
+        countdownUntil: null,
         peekUntil: null,
         resolveUntil: null,
       };
@@ -445,6 +452,17 @@ function leave(state: PairsState, presentIds: string[]): PairsState {
 }
 
 function tick(state: PairsState, now: number): PairsState {
+  if (state.phase === "countdown") {
+    if (state.countdownUntil == null || now < state.countdownUntil) return state;
+    return {
+      ...state,
+      phase: "peek",
+      countdownUntil: null,
+      peekUntil: now + PEEK_MS,
+      revealed: [],
+    };
+  }
+
   if (state.phase === "peek") {
     if (state.peekUntil == null || now < state.peekUntil) return state;
     return {
@@ -474,7 +492,16 @@ function finished(state: PairsState): boolean {
   return state.phase === "done";
 }
 
+function winners(state: PairsState): RoundWinner[] {
+  if (state.phase !== "done" || state.scores.length === 0) return [];
+  const best = Math.max(...state.scores.map((score) => score.score));
+  return state.scores
+    .filter((score) => score.score === best)
+    .map((score) => ({ playerId: score.playerId, name: score.name }));
+}
+
 function alarm(state: PairsState): number | null {
+  if (state.phase === "countdown") return state.countdownUntil;
   if (state.phase === "peek") return state.peekUntil;
   if (state.phase === "miss" || state.phase === "match") return state.resolveUntil;
   return null;
@@ -507,6 +534,7 @@ export function parsePairsState(value: unknown): PairsView | null {
   }
   if (typeof value.turnPlayerId !== "string") return null;
   if (
+    value.phase !== "countdown" &&
     value.phase !== "peek" &&
     value.phase !== "turn" &&
     value.phase !== "miss" &&
@@ -577,6 +605,7 @@ export const pairs = {
   apply,
   view,
   finished,
+  winners,
   alarm,
   tick,
   leave,

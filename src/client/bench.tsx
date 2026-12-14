@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { gameScreens } from "./games/screens";
 import type { GameScreenProps } from "./games/types";
 import { games, getGame } from "../shared/games/registry";
-import type { Player } from "../shared/protocol";
+import type { Player, SessionWin } from "../shared/protocol";
 
 const NAME_LIMIT = 24;
 
@@ -11,7 +11,32 @@ type Round = {
   players: Player[];
   actorId: string;
   state: unknown;
+  sessionWins: SessionWin[];
+  winsRecorded: boolean;
 };
+
+function syncWins(players: Player[], wins: SessionWin[]): SessionWin[] {
+  const byId = new Map(wins.map((row) => [row.playerId, row]));
+  return players.map((player) => ({
+    playerId: player.id,
+    name: player.name,
+    wins: byId.get(player.id)?.wins ?? 0,
+  }));
+}
+
+function withRecordedWins(round: Round): Round {
+  if (round.winsRecorded) return round;
+  const game = getGame(round.gameId);
+  if (!game?.finished?.(round.state)) return round;
+  const winners = game.winners?.(round.state) ?? [];
+  let sessionWins = syncWins(round.players, round.sessionWins);
+  for (const winner of winners) {
+    sessionWins = sessionWins.map((row) =>
+      row.playerId === winner.playerId ? { ...row, wins: row.wins + 1 } : row,
+    );
+  }
+  return { ...round, sessionWins, winsRecorded: true };
+}
 
 export function Bench({ onLeave }: { onLeave: () => void }) {
   const [gameId, setGameId] = useState(games[0]?.id ?? "");
@@ -33,8 +58,8 @@ export function Bench({ onLeave }: { onLeave: () => void }) {
         const module = getGame(current.gameId);
         if (!module?.tick) return current;
         const next = module.tick(current.state, now);
-        if (next === current.state) return current;
-        return { ...current, state: next };
+        if (next === current.state) return withRecordedWins(current);
+        return withRecordedWins({ ...current, state: next });
       });
     }, delay);
     return () => window.clearTimeout(id);
@@ -52,6 +77,8 @@ export function Bench({ onLeave }: { onLeave: () => void }) {
       players,
       actorId: players[0].id,
       state: game.create(players),
+      sessionWins: syncWins(players, []),
+      winsRecorded: false,
     });
   }
 
@@ -60,8 +87,9 @@ export function Bench({ onLeave }: { onLeave: () => void }) {
       if (!current) return current;
       const game = getGame(current.gameId);
       if (!game?.finished?.(current.state)) return current;
-      const next = game.again?.(current.state, current.players) ?? game.create(current.players);
-      return { ...current, state: next };
+      const awarded = withRecordedWins(current);
+      const next = game.again?.(awarded.state, awarded.players) ?? game.create(awarded.players);
+      return { ...awarded, state: next, winsRecorded: false };
     });
   }
 
@@ -75,7 +103,7 @@ export function Bench({ onLeave }: { onLeave: () => void }) {
       const hostId = current.players[0]?.id ?? "";
       const next = game.apply(current.state, actorId, hostId, parsed);
       if (next === current.state) return current;
-      return { ...current, state: next };
+      return withRecordedWins({ ...current, state: next });
     });
   }
 
@@ -180,6 +208,7 @@ export function Bench({ onLeave }: { onLeave: () => void }) {
                 hostId={hostId}
                 hostHere
                 interactive={acting}
+                sessionWins={round.sessionWins}
                 sendMove={(move) => sendMove(player.id, move)}
                 onAgain={player.id === hostId ? playAgain : undefined}
               />

@@ -1,5 +1,6 @@
 import type { Player } from "../protocol";
-import type { GameModule } from "./types";
+import { START_COUNTDOWN_MS } from "./start-countdown";
+import type { GameModule, RoundWinner } from "./types";
 
 export const WORLD_HEIGHT = 270;
 export const FINISH_X = 3520;
@@ -12,7 +13,6 @@ export const MAX_LEVEL = 2;
 export const RANDOMIZE_COURSE = false;
 
 const TICK_MS = 40;
-const COUNTDOWN_MS = 3_000;
 const FREEZE_MS = 2_000;
 const INVINCIBLE_MS = 1_200;
 /** Brief shield after a woodpecker knockback so the same bird does not hit again. */
@@ -85,19 +85,25 @@ const LEVEL_1_OBSTACLES: Obstacle[] = [
   { kind: "crow", x: 3240, y: 48, w: 36, h: 26 },
 ];
 
-/** Level 2+: rearranged clouds/crows, plus larger woodpeckers that knock back. */
+/** Level 2+: denser clouds and woodpeckers that knock back, plus a few crows. */
 const LEVEL_2_OBSTACLES: Obstacle[] = [
-  { kind: "cloud", x: 480, y: 160, w: 82, h: 42 },
-  { kind: "crow", x: 760, y: 48, w: 36, h: 26 },
-  { kind: "woodpecker", x: 1040, y: 120, w: 44, h: 32 },
-  { kind: "cloud", x: 1360, y: 28, w: 90, h: 44 },
-  { kind: "crow", x: 1640, y: 180, w: 36, h: 26 },
-  { kind: "cloud", x: 1920, y: 100, w: 76, h: 40 },
-  { kind: "woodpecker", x: 2200, y: 56, w: 44, h: 32 },
-  { kind: "cloud", x: 2480, y: 176, w: 88, h: 42 },
-  { kind: "crow", x: 2760, y: 88, w: 36, h: 26 },
-  { kind: "woodpecker", x: 3080, y: 150, w: 44, h: 32 },
-  { kind: "cloud", x: 3320, y: 44, w: 70, h: 36 },
+  { kind: "cloud", x: 420, y: 160, w: 82, h: 42 },
+  { kind: "crow", x: 620, y: 48, w: 36, h: 26 },
+  { kind: "woodpecker", x: 820, y: 130, w: 44, h: 32 },
+  { kind: "cloud", x: 1020, y: 28, w: 90, h: 44 },
+  { kind: "woodpecker", x: 1220, y: 180, w: 44, h: 32 },
+  { kind: "cloud", x: 1420, y: 110, w: 78, h: 40 },
+  { kind: "crow", x: 1580, y: 56, w: 36, h: 26 },
+  { kind: "woodpecker", x: 1760, y: 150, w: 44, h: 32 },
+  { kind: "cloud", x: 1940, y: 36, w: 86, h: 42 },
+  { kind: "woodpecker", x: 2120, y: 88, w: 44, h: 32 },
+  { kind: "cloud", x: 2300, y: 188, w: 88, h: 42 },
+  { kind: "crow", x: 2460, y: 70, w: 36, h: 26 },
+  { kind: "woodpecker", x: 2640, y: 160, w: 44, h: 32 },
+  { kind: "cloud", x: 2820, y: 48, w: 80, h: 40 },
+  { kind: "woodpecker", x: 3000, y: 120, w: 44, h: 32 },
+  { kind: "cloud", x: 3180, y: 176, w: 84, h: 42 },
+  { kind: "woodpecker", x: 3340, y: 54, w: 44, h: 32 },
 ];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -299,7 +305,7 @@ function createAtLevel(players: Player[], level: number): PlanesState {
     obstacles: courseForLevel(safeLevel),
     phase: "countdown",
     simTime: now,
-    countdownUntil: now + COUNTDOWN_MS,
+    countdownUntil: now + START_COUNTDOWN_MS,
     winnerId: null,
   };
 }
@@ -360,6 +366,13 @@ function alarm(state: PlanesState): number | null {
 
 function finished(state: PlanesState): boolean {
   return state.phase === "done";
+}
+
+function winners(state: PlanesState): RoundWinner[] {
+  if (state.phase !== "done" || !state.winnerId) return [];
+  const plane = state.planes.find((item) => item.playerId === state.winnerId);
+  if (!plane) return [];
+  return [{ playerId: plane.playerId, name: plane.name }];
 }
 
 function leave(state: PlanesState, presentIds: string[]): PlanesState {
@@ -477,6 +490,7 @@ export const planes = {
   apply,
   view,
   finished,
+  winners,
   alarm,
   tick,
   leave,

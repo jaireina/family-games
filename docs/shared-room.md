@@ -32,7 +32,7 @@ The host sees **Start** in the lobby. Choosing it sends `start`. The server star
 
 Someone who is not the host sees "Waiting for the host to start." Their screen switches when the host starts. A third person who joins after that opens on **Playing**. They see the round, and they are not given a score for it. The round itself is described in [games.md](games.md).
 
-If the host leaves while other people are still in the lobby, those people see "The host has left." Start stays with that person's client id. If they open the room again on the same device, they are still the host. A host-only move during a round stays with that same client id. Multiplication does not use one while the problems are on screen: the 10-second clock moves the round on. When the round is over, **Play again** and **Back to lobby** belong to the host. Everyone else waits.
+If the host leaves while other people are still in the lobby, those people see "The host has left." Start stays with that person's client id. If they open the room again on the same device, they are still the host. A host-only move during a round stays with that same client id. Multiplication does not use one while the problems are on screen: the 10-second clock moves the round on. When the round is over, **Play again** and **Back to lobby** belong to the host. Everyone else waits. The room keeps a **Session wins** tally for first-place finishes across rounds in that room; it resets when the room empties.
 
 ## Leave
 

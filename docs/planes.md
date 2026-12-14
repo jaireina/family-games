@@ -53,7 +53,7 @@ If a seated player closes the page or loses the socket, their plane waits in pla
 
 The first plane whose nose reaches the finish ends the round. That player is the winner. The results overlay lists every plane by place: the winner first, then everyone else by how far they got. Finished planes show as finished. Others show progress as a percent of the course, or Crashed / Away when that is their status.
 
-The host can choose a level, **Play again**, or **Back to lobby**. Everyone else waits for the host. Closing the results overlay still leaves those host controls under the race list.
+The host can choose a level, **Play again**, or **Back to lobby**. Everyone else waits for the host. Closing the results overlay still leaves those host controls under the race list. Session wins for the room are listed under the race.
 
 ### Full screen
 
@@ -75,6 +75,7 @@ Id `planes`, lobby name Planes. Registered in [src/shared/games/registry.ts](../
 | `alarm` / `tick` | Countdown wake-up, then ~40ms simulation steps while flying |
 | `leave` | Marks missing seats away (or reconnects them); does not end the race |
 | `finished` | True when `phase` is `done` |
+| `winners` | The plane that reached the finish first |
 
 ### Phases
 
@@ -87,7 +88,7 @@ Id `planes`, lobby name Planes. Registered in [src/shared/games/registry.ts](../
 `level` is stored on the state. Both courses span the full finish at x = 3520 (double the earlier race length). Hazard x positions are stretched across that length. `courseForLevel` picks:
 
 - **Level 1** — `LEVEL_1_OBSTACLES`: five clouds and five crows.
-- **Level 2** — `LEVEL_2_OBSTACLES`: a different cloud/crow layout, with three woodpeckers replacing some crow slots.
+- **Level 2** — `LEVEL_2_OBSTACLES`: denser than Level 1 — more clouds and seven woodpeckers, with a few crows still in the mix.
 
 `RANDOMIZE_COURSE` is false. Set it true to keep each level’s hazards and sizes and pick new heights each round.
 

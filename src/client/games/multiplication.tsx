@@ -3,7 +3,9 @@ import {
   MAX_ANSWER,
   parseMultiplicationState,
   type MultiplicationState,
+  type Score,
 } from "../../shared/games/multiplication";
+import { ResultOverlay, SessionWinsBoard, StartCountdown } from "./overlays";
 import type { GameScreenProps } from "./types";
 
 const ANSWER_DIGITS = String(MAX_ANSWER).length;
@@ -16,10 +18,17 @@ export function MultiplicationScreen({
   hostId,
   hostHere,
   interactive = true,
+  sessionWins = [],
   onAgain,
   onLobby,
 }: GameScreenProps) {
   const state = parseMultiplicationState(view);
+  const [celebrateOpen, setCelebrateOpen] = useState(true);
+
+  useEffect(() => {
+    if (state?.phase === "done") setCelebrateOpen(true);
+  }, [state?.phase]);
+
   if (!state) {
     return (
       <section className="card">
@@ -28,9 +37,10 @@ export function MultiplicationScreen({
     );
   }
 
-  const finished = state.index >= state.problems.length;
+  const finished = state.phase === "done" || state.index >= state.problems.length;
+  const countingDown = state.phase === "countdown";
   const problem = state.problems[state.index];
-  if (!finished && !problem) {
+  if (!finished && !countingDown && !problem) {
     return (
       <section className="card">
         <p className="quiet">This round could not be read.</p>
@@ -41,10 +51,16 @@ export function MultiplicationScreen({
   const seated = state.scores.some((score) => score.playerId === playerId);
   const mine = state.answers.find((answer) => answer.playerId === playerId) ?? null;
   const answered = state.answers.length;
+  const ranked = rankScores(state.scores);
 
   return (
-    <section className="card">
-      {finished || !problem ? (
+    <section className="card game-card">
+      {countingDown ? <StartCountdown remainingMs={state.remainingMs} caption="Multiplication" /> : null}
+      {countingDown ? (
+        <div aria-live="polite">
+          <p className="quiet">Get ready…</p>
+        </div>
+      ) : finished || !problem ? (
         <div aria-live="polite">
           <p className="quiet">That's the round.</p>
           {state.scores.length > 1 ? <p className="quiet">Lowest time wins.</p> : null}
@@ -66,14 +82,14 @@ export function MultiplicationScreen({
         </div>
       )}
 
-      {interactive && !finished && seated && !mine ? (
+      {interactive && !finished && !countingDown && seated && !mine ? (
         <Keypad key={state.index} onSubmit={(value) => sendMove({ type: "answer", value, index: state.index })} />
       ) : null}
-      {!seated ? <p className="quiet">You joined after this round started. You can watch.</p> : null}
+      {!seated && !finished ? <p className="quiet">You joined after this round started. You can watch.</p> : null}
 
       <h2>Time</h2>
       <Scoreboard state={state} playerId={playerId} hostId={hostId} finished={finished} />
-      {!finished ? (
+      {!finished && !countingDown ? (
         <p className="quiet">
           {answered} of {state.scores.length} answered
         </p>
@@ -93,8 +109,43 @@ export function MultiplicationScreen({
       {finished && playerId !== hostId ? (
         <p className="quiet">{hostHere ? "Waiting for the host." : "The host has left."}</p>
       ) : null}
+
+      <SessionWinsBoard wins={sessionWins} playerId={playerId} />
+
+      {finished && celebrateOpen ? (
+        <ResultOverlay
+          eyebrow="Round over"
+          title={winnerLine(ranked)}
+          rows={ranked.map((score) => ({
+            id: score.playerId,
+            name: score.name,
+            detail: `${score.seconds}s · ${score.score} right`,
+            you: score.playerId === playerId,
+          }))}
+          actions={
+            playerId === hostId && onAgain ? (
+              <button type="button" onClick={onAgain}>
+                Play again
+              </button>
+            ) : null
+          }
+          onClose={() => setCelebrateOpen(false)}
+        />
+      ) : null}
     </section>
   );
+}
+
+function rankScores(scores: Score[]): Score[] {
+  return [...scores].sort((a, b) => a.seconds - b.seconds || b.score - a.score);
+}
+
+function winnerLine(ranked: Score[]): string {
+  if (ranked.length === 0) return "Round over";
+  const best = ranked[0]!.seconds;
+  const leaders = ranked.filter((score) => score.seconds === best);
+  if (leaders.length === 1) return `${leaders[0]!.name} wins!`;
+  return "It's a tie!";
 }
 
 function useCountdown(remainingMs: number, turnStartedAt: number | null): number {

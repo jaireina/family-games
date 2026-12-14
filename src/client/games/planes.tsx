@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import Phaser from "phaser";
 import { FINISH_X, MAX_LEVEL, parsePlanesState, type Plane, type PlanesState } from "../../shared/games/planes";
+import { ResultOverlay, SessionWinsBoard, StartCountdown } from "./overlays";
 import type { GameScreenProps } from "./types";
 import { PlanesScene } from "./planes-scene";
-
-const CELEBRATION_EMOJI = ["🎉", "🎊", "✨", "⭐", "🎈", "🥳", "🏆", "💥", "🌈", "👑"];
 
 export function PlanesScreen({
   view,
@@ -13,6 +12,7 @@ export function PlanesScreen({
   hostId,
   hostHere,
   interactive = true,
+  sessionWins = [],
   onAgain,
   onLobby,
 }: GameScreenProps) {
@@ -169,7 +169,7 @@ export function PlanesScreen({
 
   const countdownLeft = Math.max(0, state.countdownUntil - serverNow);
   const countdownSeconds = Math.ceil(countdownLeft / 1000);
-  const countdownLabel = state.phase === "countdown" ? (countdownSeconds > 0 ? String(countdownSeconds) : "Go!") : null;
+  const countingDown = state.phase === "countdown";
 
   function pickLevel(level: number) {
     if (!canPickLevel || level === currentLevel) return;
@@ -189,20 +189,33 @@ export function PlanesScreen({
         >
           {expanded ? "Exit full screen" : "Full screen"}
         </button>
-        {countdownLabel ? (
-          <div className="planes-countdown" aria-live="assertive">
-            <strong>{countdownLabel}</strong>
-            <p>{countdownSeconds > 0 ? `Level ${state.level}` : "Fly!"}</p>
-          </div>
-        ) : null}
+        {countingDown ? <StartCountdown seconds={countdownSeconds} caption={`Level ${state.level}`} /> : null}
         {finished && celebrateOpen ? (
-          <Celebration
-            state={state}
-            playerId={playerId}
-            canPlayAgain={playerId === hostId && Boolean(onAgain)}
-            canPickLevel={canPickLevel}
-            onPickLevel={pickLevel}
-            onAgain={onAgain}
+          <ResultOverlay
+            eyebrow={`Level ${state.level}`}
+            title={
+              (() => {
+                const winner = ranked.find((plane) => plane.playerId === state.winnerId) ?? ranked[0];
+                return winner ? `${winner.name} wins!` : "Race over";
+              })()
+            }
+            rows={ranked.map((plane) => ({
+              id: plane.playerId,
+              name: plane.name,
+              detail: plane.status === "finished" ? "Finished" : progressLabel(plane),
+              color: plane.color,
+              you: plane.playerId === playerId,
+            }))}
+            actions={
+              <>
+                {canPickLevel ? <LevelPicker level={state.level} canPick={canPickLevel} onPick={pickLevel} /> : null}
+                {playerId === hostId && onAgain ? (
+                  <button type="button" onClick={onAgain}>
+                    Play again
+                  </button>
+                ) : null}
+              </>
+            }
             onClose={() => setCelebrateOpen(false)}
           />
         ) : null}
@@ -242,6 +255,8 @@ export function PlanesScreen({
         <p className="quiet">{hostHere ? "Waiting for the host." : "The host has left."}</p>
       ) : null}
       {!seated && !finished ? <p className="quiet">You joined after this round started. You can watch.</p> : null}
+
+      <SessionWinsBoard wins={sessionWins} playerId={playerId} />
     </section>
   );
 }
@@ -435,86 +450,3 @@ function LevelPicker({
   );
 }
 
-function Celebration({
-  state,
-  playerId,
-  canPlayAgain,
-  canPickLevel,
-  onPickLevel,
-  onAgain,
-  onClose,
-}: {
-  state: PlanesState;
-  playerId: string;
-  canPlayAgain: boolean;
-  canPickLevel: boolean;
-  onPickLevel: (level: number) => void;
-  onAgain?: () => void;
-  onClose: () => void;
-}) {
-  const ranked = rankPlanes(state);
-  const winner = ranked.find((plane) => plane.playerId === state.winnerId) ?? ranked[0];
-  const flakes = Array.from({ length: 28 }, (_, slot) => {
-    const emoji = CELEBRATION_EMOJI[slot % CELEBRATION_EMOJI.length]!;
-    const side = slot % 2 === 0 ? 1 : -1;
-    return {
-      emoji,
-      key: `${emoji}-${slot}`,
-      left: 4 + ((slot * 13) % 92),
-      delay: (slot % 10) * 0.08,
-      drift: ((slot * 11) % 49) - 24,
-      burstX: side * (36 + (slot % 6) * 16),
-      burstY: -28 - (slot % 7) * 12,
-    };
-  });
-
-  return (
-    <div className="celebrate" role="dialog" aria-label="Race over">
-      <div className="celebrate-panel">
-        <p className="celebrate-eyebrow">Level {state.level}</p>
-        <p className="celebrate-title">{winner ? `${winner.name} wins!` : "Race over"}</p>
-        <ol className="celebrate-rank">
-          {ranked.map((plane, index) => (
-            <li key={plane.playerId}>
-              <span className="place">{index + 1}</span>
-              <span className="who">
-                <span className="swatch" style={{ background: plane.color }} />
-                {plane.name}
-                {plane.playerId === playerId ? <span className="you"> You</span> : null}
-              </span>
-              <span className="tally">{plane.status === "finished" ? "Finished" : progressLabel(plane)}</span>
-            </li>
-          ))}
-        </ol>
-        {canPickLevel ? <LevelPicker level={state.level} canPick={canPickLevel} onPick={onPickLevel} /> : null}
-        <div className="celebrate-actions">
-          {canPlayAgain ? (
-            <button type="button" onClick={onAgain}>
-              Play again
-            </button>
-          ) : null}
-          <button type="button" className="secondary" onClick={onClose}>
-            Close
-          </button>
-        </div>
-      </div>
-      <div className="celebrate-sky" aria-hidden="true">
-        {flakes.map((flake) => (
-          <span
-            key={flake.key}
-            className="celebrate-flake"
-            style={{
-              left: `${flake.left}%`,
-              animationDelay: `${flake.delay}s`,
-              ["--drift" as string]: `${flake.drift}px`,
-              ["--burst-x" as string]: `${flake.burstX}px`,
-              ["--burst-y" as string]: `${flake.burstY}px`,
-            }}
-          >
-            {flake.emoji}
-          </span>
-        ))}
-      </div>
-    </div>
-  );
-}

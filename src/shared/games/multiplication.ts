@@ -1,5 +1,6 @@
 import type { Player } from "../protocol";
-import type { GameModule } from "./types";
+import { START_COUNTDOWN_MS } from "./start-countdown";
+import type { GameModule, RoundWinner } from "./types";
 
 export const MAX_ANSWER = 9999;
 export const TURN_LIMIT_MS = 10_000;
@@ -35,7 +36,11 @@ export type Answer = {
   seconds: number;
 };
 
+export type MultiplicationPhase = "countdown" | "playing" | "done";
+
 export type MultiplicationState = {
+  phase: MultiplicationPhase;
+  countdownUntil: number | null;
   problems: Problem[];
   index: number;
   scores: Score[];
@@ -58,11 +63,15 @@ export function parseMultiplicationState(value: unknown): MultiplicationView | n
   if (!Array.isArray(value.problems) || !Array.isArray(value.scores) || !Array.isArray(value.answers)) {
     return null;
   }
+  if (value.phase !== "countdown" && value.phase !== "playing" && value.phase !== "done") return null;
   if (typeof value.index !== "number" || !Number.isInteger(value.index) || value.index < 0) return null;
   if (typeof value.remainingMs !== "number" || !Number.isInteger(value.remainingMs) || value.remainingMs < 0) {
     return null;
   }
   if (value.turnStartedAt !== null && (typeof value.turnStartedAt !== "number" || !Number.isInteger(value.turnStartedAt))) {
+    return null;
+  }
+  if (value.countdownUntil !== null && (typeof value.countdownUntil !== "number" || !Number.isFinite(value.countdownUntil))) {
     return null;
   }
 
@@ -106,6 +115,8 @@ export function parseMultiplicationState(value: unknown): MultiplicationView | n
   }
 
   return {
+    phase: value.phase,
+    countdownUntil: value.countdownUntil,
     problems,
     index: value.index,
     scores,
@@ -129,18 +140,23 @@ function withTimeouts(state: MultiplicationState): Score[] {
 
 function advance(state: MultiplicationState, now: number): MultiplicationState {
   const index = state.index + 1;
-  const finished = index >= state.problems.length;
+  const done = index >= state.problems.length;
   return {
     ...state,
+    phase: done ? "done" : "playing",
     index,
     scores: withTimeouts(state),
     answers: [],
-    turnStartedAt: finished ? null : now,
+    turnStartedAt: done ? null : now,
+    countdownUntil: null,
   };
 }
 
 function create(players: Player[]): MultiplicationState {
+  const now = Date.now();
   return {
+    phase: "countdown",
+    countdownUntil: now + START_COUNTDOWN_MS,
     problems: dealProblems(),
     index: 0,
     scores: players.map((player) => ({
@@ -150,7 +166,7 @@ function create(players: Player[]): MultiplicationState {
       seconds: 0,
     })),
     answers: [],
-    turnStartedAt: Date.now(),
+    turnStartedAt: null,
   };
 }
 
@@ -168,7 +184,7 @@ function apply(
   _hostId: string,
   move: MultiplicationMove,
 ): MultiplicationState {
-  if (state.turnStartedAt == null || state.index >= state.problems.length) return state;
+  if (state.phase !== "playing" || state.turnStartedAt == null || state.index >= state.problems.length) return state;
   if (move.index !== state.index) return state;
   const problem = state.problems[state.index];
   if (!problem) return state;
@@ -194,25 +210,45 @@ function apply(
 }
 
 function tick(state: MultiplicationState, now: number): MultiplicationState {
-  if (state.turnStartedAt == null || state.index >= state.problems.length) return state;
+  if (state.phase === "countdown") {
+    if (state.countdownUntil == null || now < state.countdownUntil) return state;
+    return {
+      ...state,
+      phase: "playing",
+      countdownUntil: null,
+      turnStartedAt: now,
+    };
+  }
+  if (state.phase !== "playing" || state.turnStartedAt == null || state.index >= state.problems.length) return state;
   if (now < state.turnStartedAt + TURN_LIMIT_MS) return state;
   return advance(state, now);
 }
 
 function finished(state: MultiplicationState): boolean {
-  return state.index >= state.problems.length;
+  return state.phase === "done" || state.index >= state.problems.length;
+}
+
+function winners(state: MultiplicationState): RoundWinner[] {
+  if (!finished(state) || state.scores.length === 0) return [];
+  const best = Math.min(...state.scores.map((score) => score.seconds));
+  return state.scores
+    .filter((score) => score.seconds === best)
+    .map((score) => ({ playerId: score.playerId, name: score.name }));
 }
 
 function alarm(state: MultiplicationState): number | null {
-  if (state.turnStartedAt == null || state.index >= state.problems.length) return null;
+  if (state.phase === "countdown") return state.countdownUntil;
+  if (state.phase !== "playing" || state.turnStartedAt == null || state.index >= state.problems.length) return null;
   return state.turnStartedAt + TURN_LIMIT_MS;
 }
 
 function view(state: MultiplicationState, _playerId: string): MultiplicationView {
-  const remainingMs =
-    state.turnStartedAt == null || state.index >= state.problems.length
-      ? 0
-      : Math.max(0, state.turnStartedAt + TURN_LIMIT_MS - Date.now());
+  let remainingMs = 0;
+  if (state.phase === "countdown" && state.countdownUntil != null) {
+    remainingMs = Math.max(0, state.countdownUntil - Date.now());
+  } else if (state.phase === "playing" && state.turnStartedAt != null && state.index < state.problems.length) {
+    remainingMs = Math.max(0, state.turnStartedAt + TURN_LIMIT_MS - Date.now());
+  }
   return { ...state, remainingMs };
 }
 
@@ -224,6 +260,7 @@ export const multiplication = {
   apply,
   view,
   finished,
+  winners,
   alarm,
   tick,
 } satisfies GameModule<MultiplicationState, MultiplicationMove>;

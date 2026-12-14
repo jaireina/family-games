@@ -48,7 +48,8 @@ input {
   max-width: 100%;
 }
 
-.pairs-card {
+.pairs-card,
+.game-card {
   position: relative;
   gap: 0.7rem;
   overflow: hidden;
@@ -156,7 +157,10 @@ html.planes-immersive-open body {
 
 .planes-stage-wrap:fullscreen .planes-countdown,
 .planes-stage-wrap:-webkit-full-screen .planes-countdown,
-.planes-stage-wrap.is-immersive .planes-countdown {
+.planes-stage-wrap.is-immersive .planes-countdown,
+.planes-stage-wrap:fullscreen .start-countdown,
+.planes-stage-wrap:-webkit-full-screen .start-countdown,
+.planes-stage-wrap.is-immersive .start-countdown {
   position: fixed;
   inset: 0;
   z-index: 9998;
@@ -208,7 +212,8 @@ html.planes-immersive-open body {
   flex: 1;
 }
 
-.planes-countdown {
+.planes-countdown,
+.start-countdown {
   position: absolute;
   inset: 0;
   z-index: 3;
@@ -222,7 +227,13 @@ html.planes-immersive-open body {
   pointer-events: none;
 }
 
-.planes-countdown strong {
+.game-card > .start-countdown {
+  z-index: 6;
+  border-radius: inherit;
+}
+
+.planes-countdown strong,
+.start-countdown strong {
   font-family: Palatino, "Iowan Old Style", "Palatino Linotype", serif;
   font-size: clamp(4rem, 18vw, 7rem);
   font-weight: 600;
@@ -231,7 +242,8 @@ html.planes-immersive-open body {
   text-shadow: 0 4px 0 rgb(0 0 0 / 18%);
 }
 
-.planes-countdown p {
+.planes-countdown p,
+.start-countdown p {
   margin: 0;
   font-size: 1.1rem;
   font-weight: 700;
@@ -571,7 +583,8 @@ h2 {
     font-size: 2.1rem;
   }
 
-  .planes-countdown strong {
+  .planes-countdown strong,
+  .start-countdown strong {
     font-size: clamp(3rem, 22vw, 5rem);
   }
 }

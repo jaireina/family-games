@@ -255,6 +255,7 @@ function Room({
           playerId={clientId}
           hostId={roomState.hostId}
           hostHere={hostIsHere}
+          sessionWins={roomState.sessionWins}
           sendMove={(move) => send({ type: "move", move })}
           onAgain={isHost && connected ? () => send({ type: "again" }) : undefined}
           onLobby={isHost && connected ? () => send({ type: "lobby" }) : undefined}

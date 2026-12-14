@@ -15,6 +15,7 @@ type AnyGameModule = {
   apply(state: unknown, playerId: string, hostId: string, move: unknown): unknown;
   view(state: unknown, playerId: string): unknown;
   finished?(state: unknown): boolean;
+  winners?(state: unknown): { playerId: string; name: string }[];
   alarm?(state: unknown): number | null;
   tick?(state: unknown, now: number): unknown;
   leave?(state: unknown, presentIds: string[]): unknown;
@@ -30,6 +31,7 @@ function publish<State, Move>(game: GameModule<State, Move>): AnyGameModule {
     view: (state, playerId) => game.view(state as State, playerId),
     ...(game.again ? { again: (state: unknown, players: Player[]) => game.again!(state as State, players) } : {}),
     ...(game.finished ? { finished: (state: unknown) => game.finished!(state as State) } : {}),
+    ...(game.winners ? { winners: (state: unknown) => game.winners!(state as State) } : {}),
     ...(game.alarm ? { alarm: (state: unknown) => game.alarm!(state as State) } : {}),
     ...(game.tick ? { tick: (state: unknown, now: number) => game.tick!(state as State, now) } : {}),
     ...(game.leave ? { leave: (state: unknown, presentIds: string[]) => game.leave!(state as State, presentIds) } : {}),

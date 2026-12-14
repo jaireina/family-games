@@ -1,5 +1,10 @@
 import type { Player } from "../protocol";
 
+export type RoundWinner = {
+  playerId: string;
+  name: string;
+};
+
 export type GameModule<State, Move> = {
   id: string;
   name: string;
@@ -14,6 +19,8 @@ export type GameModule<State, Move> = {
   view(state: State, playerId: string): unknown;
   /** True when the round is over and the host may play again or return to the lobby. */
   finished?(state: State): boolean;
+  /** First-place players when the round is finished (ties included). Used for session wins. */
+  winners?(state: State): RoundWinner[];
   /** Epoch milliseconds for the next server alarm, or null when the game is not waiting. */
   alarm?(state: State): number | null;
   /** Called when that alarm fires. `now` is the server clock. */

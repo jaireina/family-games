@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { parsePairsState, type CellView, type PairsView } from "../../shared/games/pairs";
+import { ResultOverlay, SessionWinsBoard, StartCountdown } from "./overlays";
 import type { GameScreenProps } from "./types";
 
 const LINGER_MS = 2_000;
-const CELEBRATION_EMOJI = ["🎉", "🎊", "✨", "⭐", "🎈", "🥳", "🏆", "💥", "🌈", "👑"];
 
 export function PairsScreen({
   view,
@@ -12,6 +12,7 @@ export function PairsScreen({
   hostId,
   hostHere,
   interactive = true,
+  sessionWins = [],
   onAgain,
   onLobby,
 }: GameScreenProps) {
@@ -47,14 +48,17 @@ export function PairsScreen({
   }
 
   const finished = state.phase === "done";
+  const countingDown = state.phase === "countdown";
   const seated = state.scores.some((score) => score.playerId === playerId);
   const myTurn = state.phase === "turn" && state.turnPlayerId === playerId;
-  const canFlip = interactive && seated && myTurn && pending.length < 2;
-  const locked = !(interactive && seated && myTurn);
+  const canFlip = interactive && seated && myTurn && pending.length < 2 && !countingDown;
+  const locked = !(interactive && seated && myTurn) || countingDown;
   const revealedCount = state.revealed.length + pending.length;
+  const ranking = rankedScores(state);
 
   return (
-    <section className={`card pairs-card${canFlip ? " playing" : " waiting"}`}>
+    <section className={`card pairs-card game-card${canFlip ? " playing" : " waiting"}`}>
+      {countingDown ? <StartCountdown remainingMs={state.remainingMs} caption="Pairs" /> : null}
       <TurnBanner state={state} playerId={playerId} seated={seated} revealedCount={revealedCount} />
       <div className={`pairs-grid${locked ? " locked" : ""}`}>
         {displayCells.map((cell, index) => {
@@ -118,12 +122,25 @@ export function PairsScreen({
       ) : null}
       {!seated && !finished ? <p className="quiet">You joined after this round started. You can watch.</p> : null}
 
+      <SessionWinsBoard wins={sessionWins} playerId={playerId} />
+
       {finished && celebrateOpen ? (
-        <Celebration
-          state={state}
-          playerId={playerId}
-          canPlayAgain={playerId === hostId && Boolean(onAgain)}
-          onAgain={onAgain}
+        <ResultOverlay
+          eyebrow="Round over"
+          title={winnerLine(state)}
+          rows={ranking.map((score) => ({
+            id: score.playerId,
+            name: score.name,
+            detail: `${score.score} ${score.score === 1 ? "pair" : "pairs"}`,
+            you: score.playerId === playerId,
+          }))}
+          actions={
+            playerId === hostId && onAgain ? (
+              <button type="button" onClick={onAgain}>
+                Play again
+              </button>
+            ) : null
+          }
           onClose={() => setCelebrateOpen(false)}
         />
       ) : null}
@@ -202,6 +219,17 @@ function TurnBanner({
   const turnName = state.scores.find((score) => score.playerId === state.turnPlayerId)?.name ?? "Someone";
   const progress = `${state.matchedPairs} of ${state.totalPairs} pairs`;
 
+  if (state.phase === "countdown") {
+    return (
+      <div className="turn-banner wait" aria-live="polite">
+        <strong>Get ready</strong>
+        <p>
+          {seconds}s · then memorize the board
+        </p>
+      </div>
+    );
+  }
+
   if (state.phase === "peek") {
     return (
       <div className="turn-banner wait" aria-live="polite">
@@ -266,7 +294,7 @@ function useCountdown(remainingMs: number, phase: PairsView["phase"]): number {
   const [left, setLeft] = useState(remainingMs);
 
   useEffect(() => {
-    if (phase !== "peek" && phase !== "miss" && phase !== "match") {
+    if (phase !== "countdown" && phase !== "peek" && phase !== "miss" && phase !== "match") {
       setLeft(0);
       return;
     }
@@ -307,88 +335,6 @@ function rankedScores(state: PairsView) {
     lastPlace = place;
     return { ...score, place };
   });
-}
-
-function Celebration({
-  state,
-  playerId,
-  canPlayAgain,
-  onAgain,
-  onClose,
-}: {
-  state: PairsView;
-  playerId: string;
-  canPlayAgain: boolean;
-  onAgain?: () => void;
-  onClose: () => void;
-}) {
-  const flakes = Array.from({ length: 28 }, (_, slot) => {
-    const emoji = CELEBRATION_EMOJI[slot % CELEBRATION_EMOJI.length]!;
-    const side = slot % 2 === 0 ? 1 : -1;
-    return {
-      emoji,
-      key: `${emoji}-${slot}`,
-      left: 4 + ((slot * 13) % 92),
-      delay: (slot % 10) * 0.08,
-      drift: ((slot * 11) % 49) - 24,
-      burstX: side * (36 + (slot % 6) * 16),
-      burstY: -28 - (slot % 7) * 12,
-    };
-  });
-
-  const ranking = rankedScores(state);
-
-  return (
-    <div className="celebrate" role="dialog" aria-label="Round over">
-      <div className="celebrate-panel">
-        <p className="celebrate-eyebrow">Round over</p>
-        <p className="celebrate-title">{winnerLine(state)}</p>
-        {ranking.length > 0 ? (
-          <ol className="celebrate-rank">
-            {ranking.map((score) => (
-              <li key={score.playerId}>
-                <span className="place">{score.place}</span>
-                <span className="who">
-                  {score.name}
-                  {score.playerId === playerId ? <span className="you"> You</span> : null}
-                </span>
-                <span className="tally">
-                  {score.score} {score.score === 1 ? "pair" : "pairs"}
-                </span>
-              </li>
-            ))}
-          </ol>
-        ) : null}
-        <div className="celebrate-actions">
-          {canPlayAgain ? (
-            <button type="button" onClick={onAgain}>
-              Play again
-            </button>
-          ) : null}
-          <button type="button" className="secondary" onClick={onClose}>
-            Close
-          </button>
-        </div>
-      </div>
-      <div className="celebrate-sky" aria-hidden="true">
-        {flakes.map((flake) => (
-          <span
-            key={flake.key}
-            className="celebrate-flake"
-            style={{
-              left: `${flake.left}%`,
-              animationDelay: `${flake.delay}s`,
-              ["--drift" as string]: `${flake.drift}px`,
-              ["--burst-x" as string]: `${flake.burstX}px`,
-              ["--burst-y" as string]: `${flake.burstY}px`,
-            }}
-          >
-            {flake.emoji}
-          </span>
-        ))}
-      </div>
-    </div>
-  );
 }
 
 function Scoreboard({
